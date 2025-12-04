@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ==========================================================
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.5)
+# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.6)
 # Autor: Paulo Rocha
 # Licença: MIT
 # ==========================================================
 
 set -Eeuo pipefail
-VERSION="0.2.5"
+VERSION="0.2.6"
 
 trap 'echo; echo "[!] Interrompido"; exit 130' INT TERM
 
@@ -36,6 +36,73 @@ require_cmd() {
   fi
 }
 
+detect_pkg_manager() {
+  # Detecta gerenciador de pacotes comum
+  if has_cmd apt-get; then echo "apt-get"; return 0; fi
+  if has_cmd apt; then echo "apt"; return 0; fi
+  if has_cmd dnf; then echo "dnf"; return 0; fi
+  if has_cmd yum; then echo "yum"; return 0; fi
+  if has_cmd pacman; then echo "pacman"; return 0; fi
+  echo ""
+}
+
+install_pkg() {
+  local pkg="$1"
+  local pm
+  pm=$(detect_pkg_manager)
+
+  if [[ -z "$pm" ]]; then
+    err "Nenhum gerenciador de pacotes suportado encontrado (apt, dnf, yum ou pacman)."
+    err "Instale manualmente o pacote '$pkg' e tente novamente."
+    return 1
+  fi
+
+  local cmd=()
+  case "$pm" in
+    apt|apt-get) cmd=("$pm" install -y "$pkg") ;;
+    dnf|yum)     cmd=("$pm" install -y "$pkg") ;;
+    pacman)      cmd=("pacman" -Sy --noconfirm "$pkg") ;;
+    *) err "Gerenciador $pm não suportado para instalação automática."; return 1 ;;
+  esac
+
+  if ((EUID != 0)); then
+    if has_cmd sudo; then
+      cmd=(sudo "${cmd[@]}")
+    else
+      err "Permissão negada: execute como root ou tenha 'sudo' configurado para instalar '$pkg'."
+      return 1
+    fi
+  fi
+
+  echo ">>> Instalando pacote '$pkg' via $pm..."
+  if ! "${cmd[@]}"; then
+    err "Falha ao instalar '$pkg'."
+    return 1
+  fi
+
+  ok "Pacote '$pkg' instalado."
+  return 0
+}
+
+ensure_cmd() {
+  local cmd_name="$1" pkg="$2" purpose="$3"
+  if has_cmd "$cmd_name"; then return 0; fi
+
+  warn "Comando '$cmd_name' não encontrado."
+  local resp=""
+  ask "Instalar o pacote '$pkg' agora? [s/N]: " resp
+  resp="${resp,,}"
+
+  if [[ "$resp" == "s" || "$resp" == "sim" ]]; then
+    install_pkg "$pkg" || return 1
+    has_cmd "$cmd_name" || { err "Mesmo após instalar '$pkg', '$cmd_name' não foi encontrado."; return 1; }
+    return 0
+  fi
+
+  warn "Não é possível continuar${purpose:+: $purpose} sem '$cmd_name'."
+  return 1
+}
+
 # ---------------------------------------------------------
 # Funções utilitárias
 # ---------------------------------------------------------
@@ -61,7 +128,12 @@ ask() {
 extrair_host() {
   # Extrai host de entradas como: url, domínio, IPv4, [IPv6], host:porta, url/caminho
   local entrada="$1"
-  local host="$entrada"
+  # Remove sequências ANSI (ex.: setas ↑↓) e caracteres não imprimíveis
+  local host
+  host=$(printf '%s' "$entrada" | sed $'s/\x1B\\[[0-9;]*[A-Za-z]//g' | tr -cd '[:print:]')
+  local tinha_colchete=false
+
+  [[ "$entrada" == *"["* ]] && tinha_colchete=true
 
   # Remove esquema (ex.: http://, https://, tcp://)
   if [[ "$host" == *"://"* ]]; then
@@ -82,6 +154,11 @@ extrair_host() {
   host="${host#[}"
   host="${host%]}"
 
+  # Se veio em formato [ipv6]:porta, remova a porta
+  if [[ "$tinha_colchete" == true && "$entrada" == *"]:"* ]]; then
+    host="${host%:*}"
+  fi
+
   # Remover :porta quando não for IPv6 puro
   if [[ "$host" == *:* ]]; then
     # Conta o número de ':'
@@ -96,12 +173,23 @@ extrair_host() {
   # Sanitiza espaços
   host="${host## }"; host="${host%% }"
 
-  [[ -n "$host" ]] && echo "$host" || echo ""
+  # Validação mínima: precisa ter algum caractere alfanumérico
+  if [[ -n "$host" && "$host" =~ [[:alnum:]] ]]; then
+    echo "$host"
+  else
+    echo ""
+  fi
 }
 
 teste_ping() {
   local entrada
   header "Teste de Ping"
+
+  if ! ensure_cmd ping iputils-ping "executar o teste de ping"; then
+    warn "Sem 'ping' não é possível realizar o teste."
+    return 0
+  fi
+
   ask "Digite o host para testar: " entrada
   local host
   host=$(extrair_host "$entrada")
@@ -125,25 +213,30 @@ teste_ping() {
     esac
   done
 
+  local success=0
   case "$proto" in
     1)
       echo ">>> Testando conectividade IPv4 com $host..."
-      if ! ping -4 -c 4 "$host"; then warn "Falha no ping IPv4 para $host"; fi
+      if ping -4 -c 4 "$host"; then success=1; else warn "Falha no ping IPv4 para $host"; fi
       ;;
     2)
       echo ">>> Testando conectividade IPv6 com $host..."
-      if ! ping -6 -c 4 "$host"; then warn "Falha no ping IPv6 para $host"; fi
+      if ping -6 -c 4 "$host"; then success=1; else warn "Falha no ping IPv6 para $host"; fi
       ;;
     3)
-      echo ">>> Testando conectividade IPv4 com $host..."; ping -4 -c 4 "$host" || warn "Falha no ping IPv4 para $host"
+      echo ">>> Testando conectividade IPv4 com $host..."; if ping -4 -c 4 "$host"; then success=1; else warn "Falha no ping IPv4 para $host"; fi
       echo
-      echo ">>> Testando conectividade IPv6 com $host..."; ping -6 -c 4 "$host" || warn "Falha no ping IPv6 para $host"
+      echo ">>> Testando conectividade IPv6 com $host..."; if ping -6 -c 4 "$host"; then success=1; else warn "Falha no ping IPv6 para $host"; fi
       ;;
     *)
       err "Opção inválida!"; return 1
       ;;
   esac
-  ok "Teste de ping concluído."
+  if ((success)); then
+    ok "Teste de ping concluído com sucesso."
+  else
+    warn "Nenhum ping obteve resposta. Verifique o host ou a conectividade."
+  fi
 }
 
 _run_trace() {
@@ -155,14 +248,23 @@ _run_trace() {
     tracepath "$ipver" "$host"
   else
     err "Nem 'traceroute' nem 'tracepath' estão instalados."
-    echo ">>> Instale com: sudo apt install traceroute";
-    return 127
+    return 1
   fi
 }
 
 teste_traceroute() {
   local entrada
   header "Teste de Traceroute"
+
+   # Garante ao menos uma ferramenta de traceroute disponível
+  if ! has_cmd traceroute && ! has_cmd tracepath; then
+    warn "Nenhuma ferramenta de traceroute encontrada (traceroute/tracepath)."
+    if ! ensure_cmd traceroute traceroute "executar o teste de traceroute"; then
+      warn "Sem instalar uma ferramenta de traceroute não é possível executar o teste."
+      return 0
+    fi
+  fi
+
   ask "Digite o host para traceroute: " entrada
   local host
   host=$(extrair_host "$entrada")
@@ -186,25 +288,30 @@ teste_traceroute() {
     esac
   done
 
+  local success=0
   case "$proto" in
     1)
       echo ">>> Rastreando rota IPv4 até $host..."
-      _run_trace -4 "$host"
+      if _run_trace -4 "$host"; then success=1; else warn "Falha ao executar traceroute IPv4 para $host"; fi
       ;;
     2)
       echo ">>> Rastreando rota IPv6 até $host..."
-      _run_trace -6 "$host"
+      if _run_trace -6 "$host"; then success=1; else warn "Falha ao executar traceroute IPv6 para $host"; fi
       ;;
     3)
-      echo ">>> Rastreando rota IPv4 até $host..."; _run_trace -4 "$host"
+      echo ">>> Rastreando rota IPv4 até $host..."; if _run_trace -4 "$host"; then success=1; else warn "Falha ao executar traceroute IPv4 para $host"; fi
       echo
-      echo ">>> Rastreando rota IPv6 até $host..."; _run_trace -6 "$host"
+      echo ">>> Rastreando rota IPv6 até $host..."; if _run_trace -6 "$host"; then success=1; else warn "Falha ao executar traceroute IPv6 para $host"; fi
       ;;
     *)
       err "Opção inválida!"; return 1
       ;;
   esac
-  ok "Traceroute concluído."
+  if ((success)); then
+    ok "Traceroute concluído."
+  else
+    warn "Nenhum traceroute foi bem-sucedido. Verifique o host ou a conectividade."
+  fi
 }
 
 info_sistema() {
@@ -223,11 +330,24 @@ info_sistema() {
   if has_cmd free; then free -h; else warn "'free' não encontrado"; fi
   echo
   echo "Disco rígido:"
-  if has_cmd df; then df -h --total | awk 'END{print}'; else warn "'df' não encontrado"; fi
+  if has_cmd df; then
+    if ! df -h --total | awk 'END{print}' ; then
+      warn "'df --total' não disponível; mostrando visão padrão:"
+      df -h || warn "'df' falhou"
+    fi
+  else
+    warn "'df' não encontrado"
+  fi
 }
 
 info_rede() {
   header "Informações de Rede"
+
+  if ! ensure_cmd ip iproute2 "exibir informações de rede"; then
+    warn "Sem o comando 'ip' não é possível listar endereços e rotas."
+    return 0
+  fi
+
   echo ">>> Endereços e Gateways"
   if has_cmd ip; then
     echo "Endereços IPv4:"
@@ -260,6 +380,7 @@ info_rede() {
 # Menu principal
 # ---------------------------------------------------------
 
+opt=""
 while true; do
   clear || true
   echo "======================================"
@@ -270,7 +391,7 @@ while true; do
   echo "2) Teste de Traceroute"
   echo "3) Informações do Sistema"
   echo "4) Informações de Rede"
-  echo "0) Sair    q) Sair"
+  echo "0) Sair (atalho: q)"
   echo "--------------------------------------"
   ask "Opção: " opt
 

@@ -2,13 +2,14 @@
 
 Ferramenta simples em Bash para auxiliar técnicos de suporte em sistemas Debian/Ubuntu.
 
-- Versão atual: `v0.2.5`
+- Versão atual: `v0.2.6`
 
 ## Funcionalidades (v0.2)
 - Teste de conectividade (ping IPv4/IPv6, host customizado)
 - Traceroute até um host
 - Informações de hardware (CPU, RAM, Disco)
 - Informações de rede (IP, Gateway, DNS)
+- Checagem automática de dependências por função, com opção de instalar (apt/dnf/yum/pacman) antes de rodar os testes
 
 ## Requisitos
 - Bash 4+

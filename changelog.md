@@ -2,6 +2,22 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.2.6 - 2025-12-04
+
+### Adicionado
+- Verificação automática de dependências por funcionalidade (ping, traceroute, rede) com prompt para instalação (apt/dnf/yum/pacman) e mensagens guiadas.
+
+### Corrigido
+- Extração de host para endereços IPv6 entre colchetes com porta (`[2001:db8::1]:443`), evitando erros de “unknown host”.
+- Traceroute não encerra mais o script quando a ferramenta não está instalada; o fluxo volta ao menu.
+- Fallback para `df` quando a opção `--total` não existe, mantendo compatibilidade com implementações minimalistas.
+- Saídas de Ping/Traceroute agora refletem sucesso real: se todas as tentativas falharem, o script avisa em vez de mostrar “[OK] concluído”.
+- Input inválido (ex.: setas ↑↓ ou caracteres de escape) agora é limpo; hosts sem caracteres alfanuméricos são rejeitados antes de iniciar o teste.
+
+### Alterado
+- UX mais clara: avisos detalhados quando dependências faltam/instalação falha, inicialização segura de variáveis para evitar abortos com `set -u` e mensagens específicas nas falhas de traceroute IPv4/IPv6.
+- Menu principal agora mostra saída em uma única linha (“0) Sair (atalho: q)”) para reduzir redundância visual.
+
 ## v0.2.5
 
 ### Removido
