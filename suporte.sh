@@ -236,6 +236,8 @@ is_ipv6_literal() {
     right="${addr#*::}"
     [[ "$right" != *::* ]] || return 1
   else
+    # Sem '::', dois-pontos isolados no início/fim representam grupo vazio inválido.
+    [[ "$addr" != :* && "$addr" != *: ]] || return 1
     left="$addr"
   fi
 
