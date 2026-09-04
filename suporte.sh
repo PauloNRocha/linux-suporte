@@ -411,30 +411,36 @@ info_rede() {
 # Menu principal
 # ---------------------------------------------------------
 
-opt=""
-while true; do
-  clear || true
-  echo "======================================"
-  echo "   SUPORTE LINUX - Ferramenta v$VERSION"
-  echo "======================================"
-  echo "Escolha uma opção:"
-  echo "1) Teste de Ping"
-  echo "2) Teste de Traceroute"
-  echo "3) Informações do Sistema"
-  echo "4) Informações de Rede"
-  echo "0) Sair (atalho: q)"
-  echo "--------------------------------------"
-  ask "Opção: " opt
+main() {
+  local opt=""
+  while true; do
+    clear || true
+    echo "======================================"
+    echo "   SUPORTE LINUX - Ferramenta v$VERSION"
+    echo "======================================"
+    echo "Escolha uma opção:"
+    echo "1) Teste de Ping"
+    echo "2) Teste de Traceroute"
+    echo "3) Informações do Sistema"
+    echo "4) Informações de Rede"
+    echo "0) Sair (atalho: q)"
+    echo "--------------------------------------"
+    ask "Opção: " opt
 
-  case $opt in
-    1) teste_ping || true ;;
-    2) teste_traceroute || true ;;
-    3) info_sistema || true ;;
-    4) info_rede || true ;;
-    0|q|Q) echo "Saindo..."; exit 0 ;;
-    *) err "Opção inválida!" ;;
-  esac
+    case $opt in
+      1) teste_ping || true ;;
+      2) teste_traceroute || true ;;
+      3) info_sistema || true ;;
+      4) info_rede || true ;;
+      0|q|Q) echo "Saindo..."; return 0 ;;
+      *) err "Opção inválida!" ;;
+    esac
 
-  echo
-  read -r -p "Pressione ENTER para voltar ao menu..." _pause || true
-done
+    echo
+    read -r -p "Pressione ENTER para voltar ao menu..." _pause || true
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
