@@ -2,6 +2,26 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.2.7 - 2026-09-04
+
+### Adicionado
+- Detecção automática de protocolo para endereços literais: IPv4 usa somente IPv4 e IPv6 usa somente IPv6; domínios continuam permitindo escolher IPv4, IPv6 ou ambos.
+- Mapeamento de pacotes por gerenciador/distribuição para `ping`, `ip` e `traceroute` (`apt`/`apt-get`, `dnf`/`yum` e `pacman`).
+- Testes automatizados em `tests/test_suporte.sh` para parser de hosts, detecção de IP e mapeamento de pacotes.
+- Função `main()` com proteção para permitir `source suporte.sh` sem iniciar o menu automaticamente.
+
+### Corrigido
+- Extração de IPv6 entre colchetes com porta (`[2001:db8::1]:443`) e URLs como `https://[2001:db8::1]:443/`, removendo corretamente os colchetes e a porta.
+- Entrada inválida em Ping/Traceroute não encerra mais o programa por causa de `set -e`; o fluxo retorna ao menu principal.
+- Leitura interativa não tenta mais usar `/dev/tty` apenas por ele existir; agora verifica se o dispositivo pode realmente ser aberto, melhorando execução com STDIN redirecionado/sem TTY controladora.
+- Instalação automática no Fedora/RHEL e Arch Linux passa a usar os nomes de pacotes apropriados (`iputils`, `iproute`/`iproute2`).
+
+### Alterado
+- Comando de instalação via `pacman` mudou de `pacman -Sy --noconfirm` para `pacman -S --noconfirm`, evitando sincronização isolada da base de pacotes durante a instalação de uma única dependência.
+- `README.md` atualizado para a v0.2.7 com compatibilidade, dependências e testes automatizados.
+- `Testes.md` revisado para separar claramente o que está implementado do que continua no roadmap.
+- Cabeçalho e variável `VERSION` atualizados para `v0.2.7`.
+
 ## v0.2.6 - 2025-12-04
 
 ### Adicionado
