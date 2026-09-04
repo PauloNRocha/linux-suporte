@@ -2,7 +2,7 @@
 # ==========================================================
 # SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.6)
 # Autor: Paulo Rocha
-# Desenvolvedor: ChatGPT (OpenAI)
+# Desenvolvedor: ChatGPT (OpenAI) - GPT-5.6 Sol
 # Licença: MIT
 # ==========================================================
 
