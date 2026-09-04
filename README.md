@@ -2,11 +2,12 @@
 
 Ferramenta simples em Bash para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade progressiva com distribuições baseadas em Fedora/RHEL e Arch Linux.
 
-- Versão atual: `v0.2.7`
+- Versão atual: `v0.2.8`
 
 ## Funcionalidades
 - Teste de conectividade com ping IPv4/IPv6 e host customizado.
 - Detecção automática do protocolo quando o usuário informa um IPv4 ou IPv6 literal.
+- Validação estrutural de IPv6, incluindo endereços comprimidos, IPv4 embutido e zone-id (`%interface`).
 - Traceroute até um host, com fallback para `tracepath` quando disponível.
 - Informações de hardware: CPU, memória RAM e disco.
 - Informações de rede: endereços IPv4/IPv6, gateways e DNS.
@@ -44,13 +45,22 @@ Execute o script:
 ```
 
 ## Testes automatizados
-A partir da v0.2.7 há testes básicos para parser de hosts, detecção de IPv4/IPv6 e mapeamento de pacotes:
+Os testes cobrem parser de hosts, detecção de IPv4/IPv6, casos inválidos de IPv6, mapeamento de pacotes e segurança ao carregar o arquivo com `source`:
 
 ```bash
 bash tests/test_suporte.sh
 ```
 
 Os testes não substituem a validação manual de conectividade real, traceroute e particularidades de cada distribuição.
+
+## Uso como biblioteca Bash
+O arquivo pode ser carregado com:
+
+```bash
+source suporte.sh
+```
+
+Nesse modo o menu não é iniciado e a v0.2.8 preserva as opções de shell (`errexit`, `nounset`, `pipefail`) e os traps `INT`/`TERM` do processo chamador.
 
 ## Licença
 
