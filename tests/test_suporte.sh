@@ -57,7 +57,7 @@ assert_true "detecta IPv4 embutido em IPv6" is_ipv6_literal "::ffff:192.168.1.1"
 assert_true "detecta IPv6 completo" is_ipv6_literal "2001:db8:0:1:1:1:1:1"
 assert_false "IPv4 não é IPv6 literal" is_ipv6_literal "8.8.8.8"
 
-# Regressões apontadas pelo review do Codex no PR #1.
+# Regressões apontadas pelo review do Codex no PR #1 e revisão da v0.2.8.
 assert_false "rejeita compressão IPv6 duplicada" is_ipv6_literal "1::2::3"
 assert_false "rejeita hexteto IPv6 com mais de 4 dígitos" is_ipv6_literal "12345::1"
 assert_false "não classifica MAC como IPv6" is_ipv6_literal "de:ad:be:ef:00:01"
@@ -68,6 +68,7 @@ assert_false "rejeita IPv4 embutido inválido" is_ipv6_literal "::ffff:999.1.1.1
 assert_false "rejeita zone-id vazio" is_ipv6_literal "fe80::1%"
 assert_false "rejeita zone-id duplicado" is_ipv6_literal "fe80::1%eth0%bad"
 assert_false "rejeita IPv6 com grupos demais" is_ipv6_literal "1:2:3:4:5:6:7:8:9"
+assert_false "rejeita dois-pontos terminal isolado" is_ipv6_literal "1:2:3:4:5:6:7:8:"
 
 assert_eq "pacote ping no apt" "$(package_for_cmd ping apt-get)" "iputils-ping"
 assert_eq "pacote ping no dnf" "$(package_for_cmd ping dnf)" "iputils"
