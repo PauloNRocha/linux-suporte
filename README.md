@@ -1,22 +1,35 @@
 # Suporte Linux
 
-Ferramenta simples em Bash para auxiliar técnicos de suporte em sistemas Debian/Ubuntu.
+Ferramenta simples em Bash para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade progressiva com distribuições baseadas em Fedora/RHEL e Arch Linux.
 
-- Versão atual: `v0.2.6`
+- Versão atual: `v0.2.7`
 
-## Funcionalidades (v0.2)
-- Teste de conectividade (ping IPv4/IPv6, host customizado)
-- Traceroute até um host
-- Informações de hardware (CPU, RAM, Disco)
-- Informações de rede (IP, Gateway, DNS)
-- Checagem automática de dependências por função, com opção de instalar (apt/dnf/yum/pacman) antes de rodar os testes
+## Funcionalidades
+- Teste de conectividade com ping IPv4/IPv6 e host customizado.
+- Detecção automática do protocolo quando o usuário informa um IPv4 ou IPv6 literal.
+- Traceroute até um host, com fallback para `tracepath` quando disponível.
+- Informações de hardware: CPU, memória RAM e disco.
+- Informações de rede: endereços IPv4/IPv6, gateways e DNS.
+- Tratamento de entradas como domínio, URL, `host:porta` e `[IPv6]:porta`.
+- Checagem automática de dependências por função, com opção de instalação via `apt`/`apt-get`, `dnf`, `yum` ou `pacman`.
+- Retorno seguro ao menu quando uma função encontra uma entrada inválida ou falha recuperável.
 
 ## Requisitos
-- Bash 4+
-- Pacotes: `iproute2` (ip), `iputils-ping` (ping), `procps` (free), `coreutils`/`util-linux` (df), `traceroute` (opcional; com fallback para `tracepath` quando disponível)
+- Bash 4+.
+- Ferramentas básicas de sistema (`sed`, `awk`, `grep`, `df`, `free`).
+- Rede: `ip`, `ping` e, para rastreamento de rota, `traceroute` ou `tracepath`.
+
+A instalação automática usa o nome de pacote apropriado para as famílias atualmente suportadas, por exemplo:
+
+| Comando | Debian/Ubuntu | Fedora/RHEL | Arch Linux |
+| --- | --- | --- | --- |
+| `ping` | `iputils-ping` | `iputils` | `iputils` |
+| `ip` | `iproute2` | `iproute` | `iproute2` |
+| `traceroute` | `traceroute` | `traceroute` | `traceroute` |
 
 ## Instalação
 Clone o repositório e torne o script executável:
+
 ```bash
 git clone https://github.com/PauloNRocha/linux-suporte.git
 cd linux-suporte
@@ -25,9 +38,19 @@ chmod +x suporte.sh
 
 ## Uso
 Execute o script:
+
 ```bash
 ./suporte.sh
 ```
+
+## Testes automatizados
+A partir da v0.2.7 há testes básicos para parser de hosts, detecção de IPv4/IPv6 e mapeamento de pacotes:
+
+```bash
+bash tests/test_suporte.sh
+```
+
+Os testes não substituem a validação manual de conectividade real, traceroute e particularidades de cada distribuição.
 
 ## Licença
 
