@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # ==========================================================
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.7)
+# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.8)
 # Autor: Paulo Rocha
 # Desenvolvedor: ChatGPT (OpenAI) - GPT-5.6 Sol
 # Licença: MIT
 # ==========================================================
 
-set -Eeuo pipefail
-VERSION="0.2.7"
-
-trap 'echo; echo "[!] Interrompido"; exit 130' INT TERM
+VERSION="0.2.8"
 
 # Cores (se saída é um terminal)
 if [[ -t 1 ]]; then
@@ -211,9 +208,52 @@ is_ipv4_literal() {
 }
 
 is_ipv6_literal() {
-  local ip="$1"
-  [[ "$ip" == *:* ]] || return 1
-  [[ "$ip" =~ ^[0-9A-Fa-f:.]+(%[[:alnum:]_.-]+)?$ ]]
+  local ip="$1" addr="$1" zone="" ipv4_tail=""
+  local compressed=0 left="" right="" side token
+  local -a parts=()
+  local count=0
+
+  [[ "$addr" == *:* ]] || return 1
+
+  # Scope/zone id: permitido uma única vez e somente no final.
+  if [[ "$addr" == *%* ]]; then
+    zone="${addr#*%}"
+    addr="${addr%%\%*}"
+    [[ -n "$zone" && "$zone" != *%* && "$zone" =~ ^[[:alnum:]_.-]+$ ]] || return 1
+  fi
+
+  # IPv4 embutido é permitido apenas no final e conta como dois hextetos.
+  if [[ "$addr" == *.* ]]; then
+    ipv4_tail="${addr##*:}"
+    is_ipv4_literal "$ipv4_tail" || return 1
+    addr="${addr%$ipv4_tail}0:0"
+  fi
+
+  # IPv6 admite no máximo uma ocorrência de compressão '::'.
+  if [[ "$addr" == *::* ]]; then
+    compressed=1
+    left="${addr%%::*}"
+    right="${addr#*::}"
+    [[ "$right" != *::* ]] || return 1
+  else
+    left="$addr"
+  fi
+
+  for side in "$left" "$right"; do
+    [[ -z "$side" ]] && continue
+    IFS=: read -r -a parts <<< "$side"
+    for token in "${parts[@]}"; do
+      [[ -n "$token" && "$token" =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1
+      ((++count))
+    done
+  done
+
+  if ((compressed)); then
+    # '::' precisa representar pelo menos um grupo de 16 bits omitido.
+    ((count < 8)) || return 1
+  else
+    ((count == 8)) || return 1
+  fi
 }
 
 choose_protocol() {
@@ -412,6 +452,11 @@ info_rede() {
 # ---------------------------------------------------------
 
 main() {
+  # Strict mode e traps só pertencem à execução do programa. Quando o arquivo
+  # é carregado com `source`, o shell chamador mantém suas opções e traps.
+  set -Eeuo pipefail
+  trap 'echo; echo "[!] Interrompido"; exit 130' INT TERM
+
   local opt=""
   while true; do
     clear || true
