@@ -1,58 +1,104 @@
-# Checklist de Testes - Script Suporte Técnico v0.2
+# Checklist de Testes - Suporte Linux v0.2.7
 
-## 1. Usabilidade
+## 1. Testes automatizados
 
-- Menus estão claros e intuitivos.
-- É possível voltar ao menu anterior sem travar.
+Execute:
+
+```bash
+bash tests/test_suporte.sh
+```
+
+O teste automatizado deve validar:
+
+- versão interna do script;
+- extração de host em IPv4, domínio, URL e `host:porta`;
+- extração correta de IPv6 puro e `[IPv6]:porta`;
+- detecção de IPv4 e IPv6 literais;
+- rejeição de IPv4 fora da faixa válida;
+- mapeamento de pacotes para `apt`/`apt-get`, `dnf`/`yum` e `pacman`.
+
+## 2. Usabilidade
+
+- Menu principal está claro e intuitivo.
+- `0`, `q` e `Q` encerram o programa corretamente.
+- Opção inválida no menu mostra erro e permite tentar novamente.
+- Entrada inválida dentro de Ping/Traceroute retorna ao menu em vez de encerrar o script.
 - Mensagens de erro são compreensíveis.
-- Saída é legível (sem excesso de informação).
+- Saída permanece legível em terminal com e sem cores.
 
-## 2. Funcionalidade
-**Testes de Rede**
+## 3. Testes de Ping
 
-- ping com domínio válido retorna resposta.
-- ping com domínio inválido mostra erro esperado.
-- traceroute mostra saltos corretamente.
-- dig resolve domínio válido.
-- dig retorna erro em domínio inexistente.
+- IPv4 literal (ex.: `8.8.8.8`) seleciona IPv4 automaticamente e não tenta IPv6.
+- IPv6 literal seleciona IPv6 automaticamente e não tenta IPv4.
+- Domínio exibe seletor IPv4 / IPv6 / Ambos.
+- Enter no seletor de domínio usa `Ambos` como padrão.
+- Opção inválida no seletor de protocolo repete a pergunta.
+- Host válido e alcançável retorna sucesso.
+- Host válido sem resposta mostra aviso de falha sem encerrar o script.
+- URL com esquema/caminho é reduzida corretamente ao host.
 
-**Testes de Sistema**
+## 4. Testes de Traceroute
 
-- ifconfig ou ip addr mostra interfaces corretamente.
-- ip route lista rotas padrão.
-- ss ou netstat lista conexões ativas.
-- Exibição de logs (dmesg, journalctl, tail -f) funciona.
+- IPv4 literal seleciona IPv4 automaticamente.
+- IPv6 literal seleciona IPv6 automaticamente.
+- Domínio permite escolher IPv4, IPv6 ou ambos.
+- `traceroute` mostra os saltos corretamente quando instalado.
+- Na ausência de `traceroute`, `tracepath` é usado quando disponível.
+- Na ausência de ambos, o script oferece instalação de `traceroute` e retorna ao menu se o usuário recusar.
 
-## 3. Compatibilidade
+## 5. Informações do Sistema
 
-- Testado no Debian/Ubuntu.
-- Testado no CentOS/RHEL.
-- Testado em outra shell (ex: zsh ou dash).
-- Rodou em VM/bare-metal.
-- Rodou em container Docker.
+- CPU é exibida via `lscpu` quando disponível.
+- Fallback para `/proc/cpuinfo` funciona quando `lscpu` não está disponível.
+- `free -h` exibe memória RAM corretamente.
+- `df -h --total` apresenta o uso de disco.
+- Fallback para `df -h` funciona em implementações que não suportam `--total`.
 
-## 4. Resiliência
+## 6. Informações de Rede
 
-- Interrupção com Ctrl+C não quebra o script permanentemente.
-- Executado como usuário comum mostra erros apropriados para funções que exigem root.
-- Script lida com ausência de comandos (dig, net-tools, etc.) mostrando mensagem clara.
+- Interfaces e endereços IPv4 são exibidos.
+- Interfaces e endereços IPv6 são exibidos.
+- Gateway IPv4 é mostrado quando existente.
+- Gateway IPv6 é mostrado quando existente.
+- DNS é obtido via `resolvectl` quando disponível.
+- `/etc/resolv.conf` é usado como fallback.
 
-## 5. Performance
+## 7. Dependências e Compatibilidade
 
-- Várias funções executadas em sequência não travam.
-- tail -f sai corretamente ao encerrar com Ctrl+C.
-- Não gera processos zumbis ou travados.
+Validar instalação automática em ambiente descartável ou VM, nunca em equipamento de produção apenas para teste.
 
-## 6. Logs e Auditoria
+- Debian/Ubuntu: `ping` -> `iputils-ping`, `ip` -> `iproute2`, `traceroute` -> `traceroute`.
+- Fedora/RHEL: `ping` -> `iputils`, `ip` -> `iproute`, `traceroute` -> `traceroute`.
+- Arch Linux: `ping` -> `iputils`, `ip` -> `iproute2`, `traceroute` -> `traceroute`.
+- Usuário sem root e com `sudo` consegue autorizar instalação.
+- Usuário sem root e sem `sudo` recebe erro orientativo.
+- Recusar a instalação não encerra o programa.
 
-- Saída do script pode ser registrada em ~/.suporte.log.
-- Log é legível (separado por data/hora).
-- Log não cresce descontroladamente em execuções curtas.
+## 8. Resiliência
 
-## Sugestão de Cenário Ideal
+- Ctrl+C encerra de forma controlada com código 130.
+- Entrada contendo sequências de escape/setas não derruba o programa.
+- Execução com STDIN redirecionado funciona mesmo sem `/dev/tty` utilizável.
+- Funções podem retornar erro sem que o menu principal seja encerrado por `set -e`.
+- O arquivo pode ser carregado com `source suporte.sh` sem iniciar o menu automaticamente.
+
+## Cenário de validação recomendado
 
 - VM Debian/Ubuntu com snapshot.
-- Outra VM ou container para simular rede.
-- Executar como root e como usuário comum.
-- Desinstalar pacotes (dig, net-tools) para testar falhas.
-- Cortar conexão com a internet e repetir os testes.
+- VM Fedora/RHEL ou compatível.
+- VM Arch Linux, se houver interesse em manter suporte oficial a `pacman`.
+- Executar como usuário comum e como root.
+- Testar com IPv4, IPv6 e dual stack.
+- Remover temporariamente dependências apenas em VM descartável para validar o fluxo de instalação.
+- Cortar a conectividade da VM e repetir os testes para validar mensagens de falha.
+
+## Funcionalidades planejadas — ainda não cobertas
+
+Os itens abaixo continuam no roadmap e não devem ser considerados implementados nesta versão:
+
+- testes DNS com `dig`;
+- testes HTTP/HTTPS;
+- verificação de portas e serviços;
+- análise de `ss`/`netstat`;
+- consulta de logs com `journalctl`/`dmesg`;
+- exportação de relatório e arquivo de log próprio.

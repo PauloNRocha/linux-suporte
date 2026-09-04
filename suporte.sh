@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ==========================================================
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.6)
+# SUPORTE LINUX - Ferramenta de diagnóstico (v0.2.7)
 # Autor: Paulo Rocha
 # Desenvolvedor: ChatGPT (OpenAI) - GPT-5.6 Sol
 # Licença: MIT
 # ==========================================================
 
 set -Eeuo pipefail
-VERSION="0.2.6"
+VERSION="0.2.7"
 
 trap 'echo; echo "[!] Interrompido"; exit 130' INT TERM
 
@@ -38,13 +38,28 @@ require_cmd() {
 }
 
 detect_pkg_manager() {
-  # Detecta gerenciador de pacotes comum
   if has_cmd apt-get; then echo "apt-get"; return 0; fi
   if has_cmd apt; then echo "apt"; return 0; fi
   if has_cmd dnf; then echo "dnf"; return 0; fi
   if has_cmd yum; then echo "yum"; return 0; fi
   if has_cmd pacman; then echo "pacman"; return 0; fi
   echo ""
+}
+
+package_for_cmd() {
+  local cmd_name="$1" pm="$2"
+
+  case "$cmd_name:$pm" in
+    ping:apt|ping:apt-get)       echo "iputils-ping" ;;
+    ping:dnf|ping:yum)           echo "iputils" ;;
+    ping:pacman)                 echo "iputils" ;;
+    ip:apt|ip:apt-get)           echo "iproute2" ;;
+    ip:dnf|ip:yum)               echo "iproute" ;;
+    ip:pacman)                   echo "iproute2" ;;
+    traceroute:apt|traceroute:apt-get|traceroute:dnf|traceroute:yum|traceroute:pacman)
+                                  echo "traceroute" ;;
+    *)                           echo "" ;;
+  esac
 }
 
 install_pkg() {
@@ -62,7 +77,7 @@ install_pkg() {
   case "$pm" in
     apt|apt-get) cmd=("$pm" install -y "$pkg") ;;
     dnf|yum)     cmd=("$pm" install -y "$pkg") ;;
-    pacman)      cmd=("pacman" -Sy --noconfirm "$pkg") ;;
+    pacman)      cmd=("pacman" -S --noconfirm "$pkg") ;;
     *) err "Gerenciador $pm não suportado para instalação automática."; return 1 ;;
   esac
 
@@ -86,10 +101,26 @@ install_pkg() {
 }
 
 ensure_cmd() {
-  local cmd_name="$1" pkg="$2" purpose="$3"
+  local cmd_name="$1" purpose="$2"
   if has_cmd "$cmd_name"; then return 0; fi
 
   warn "Comando '$cmd_name' não encontrado."
+
+  local pm pkg
+  pm=$(detect_pkg_manager)
+  if [[ -z "$pm" ]]; then
+    err "Nenhum gerenciador de pacotes suportado encontrado (apt, dnf, yum ou pacman)."
+    warn "Não é possível continuar${purpose:+: $purpose} sem '$cmd_name'."
+    return 1
+  fi
+
+  pkg=$(package_for_cmd "$cmd_name" "$pm")
+  if [[ -z "$pkg" ]]; then
+    err "Não foi possível determinar automaticamente o pacote de '$cmd_name' para '$pm'."
+    warn "Instale o comando manualmente e tente novamente."
+    return 1
+  fi
+
   local resp=""
   ask "Instalar o pacote '$pkg' agora? [s/N]: " resp
   resp="${resp,,}"
@@ -108,7 +139,6 @@ ensure_cmd() {
 # Funções utilitárias
 # ---------------------------------------------------------
 
-# Leitura robusta de entrada, preferindo o TTY quando disponível
 ask() {
   local prompt="$1"
   local __var="$2"
@@ -116,7 +146,7 @@ ask() {
   if [[ -t 0 ]]; then
     printf "%s" "$prompt"
     IFS= read -r __input || true
-  elif [[ -r /dev/tty ]]; then
+  elif { : </dev/tty; } 2>/dev/null; then
     printf "%s" "$prompt" > /dev/tty
     IFS= read -r __input < /dev/tty || true
   else
@@ -127,54 +157,41 @@ ask() {
 }
 
 extrair_host() {
-  # Extrai host de entradas como: url, domínio, IPv4, [IPv6], host:porta, url/caminho
   local entrada="$1"
-  # Remove sequências ANSI (ex.: setas ↑↓) e caracteres não imprimíveis
   local host
   host=$(printf '%s' "$entrada" | sed $'s/\x1B\\[[0-9;]*[A-Za-z]//g' | tr -cd '[:print:]')
-  local tinha_colchete=false
 
-  [[ "$entrada" == *"["* ]] && tinha_colchete=true
+  # Remove espaços nas extremidades.
+  host=$(printf '%s' "$host" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
 
-  # Remove esquema (ex.: http://, https://, tcp://)
+  # Remove esquema (http://, https://, tcp:// etc.).
   if [[ "$host" == *"://"* ]]; then
     host="${host#*://}"
   fi
 
-  # Remove caminho, query e fragmento
+  # Remove caminho, query e fragmento.
   host="${host%%/*}"
   host="${host%%\?*}"
   host="${host%%#*}"
 
-  # Remove usuário@ (caso URL de credenciais)
+  # Remove usuário@, caso exista.
   if [[ "$host" == *"@"* ]]; then
     host="${host##*@}"
   fi
 
-  # Remove colchetes de IPv6
-  host="${host#[}"
-  host="${host%]}"
-
-  # Se veio em formato [ipv6]:porta, remova a porta
-  if [[ "$tinha_colchete" == true && "$entrada" == *"]:"* ]]; then
-    host="${host%:*}"
-  fi
-
-  # Remover :porta quando não for IPv6 puro
-  if [[ "$host" == *:* ]]; then
-    # Conta o número de ':'
-    local colons="${host//[^:]}"
-    if ((${#colons} == 1)); then
-      host="${host%%:*}"
-    fi
+  # IPv6 entre colchetes, com ou sem porta: [2001:db8::1]:443
+  if [[ "$host" =~ ^\[([^]]+)\](:[0-9]+)?$ ]]; then
+    host="${BASH_REMATCH[1]}"
   else
-    host="${host%%:*}"
+    # host:porta para hostname/IPv4. Não remove porta de IPv6 puro.
+    local colons="${host//[^:]}"
+    if ((${#colons} == 1)) && [[ "${host##*:}" =~ ^[0-9]+$ ]]; then
+      host="${host%:*}"
+    fi
   fi
 
-  # Sanitiza espaços
-  host="${host## }"; host="${host%% }"
+  host=$(printf '%s' "$host" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
 
-  # Validação mínima: precisa ter algum caractere alfanumérico
   if [[ -n "$host" && "$host" =~ [[:alnum:]] ]]; then
     echo "$host"
   else
@@ -182,11 +199,56 @@ extrair_host() {
   fi
 }
 
+is_ipv4_literal() {
+  local ip="$1" a b c d extra
+  IFS=. read -r a b c d extra <<< "$ip"
+  [[ -z "${extra:-}" && -n "${a:-}" && -n "${b:-}" && -n "${c:-}" && -n "${d:-}" ]] || return 1
+  local octet
+  for octet in "$a" "$b" "$c" "$d"; do
+    [[ "$octet" =~ ^[0-9]{1,3}$ ]] || return 1
+    ((10#$octet >= 0 && 10#$octet <= 255)) || return 1
+  done
+}
+
+is_ipv6_literal() {
+  local ip="$1"
+  [[ "$ip" == *:* ]] || return 1
+  [[ "$ip" =~ ^[0-9A-Fa-f:.]+(%[[:alnum:]_.-]+)?$ ]]
+}
+
+choose_protocol() {
+  local host="$1" __var="$2"
+  local selected_proto=""
+
+  if is_ipv4_literal "$host"; then
+    echo ">>> Endereço IPv4 detectado; usando IPv4 automaticamente."
+    selected_proto=1
+  elif is_ipv6_literal "$host"; then
+    echo ">>> Endereço IPv6 detectado; usando IPv6 automaticamente."
+    selected_proto=2
+  else
+    while true; do
+      echo "Escolha o protocolo:"
+      echo "1) IPv4"
+      echo "2) IPv6"
+      echo "3) Ambos (padrão)"
+      ask "Protocolo (1-3) [3]: " selected_proto
+      [[ -z "$selected_proto" ]] && selected_proto=3
+      case "$selected_proto" in
+        1|2|3) break ;;
+        *) warn "Opção inválida!" ;;
+      esac
+    done
+  fi
+
+  printf -v "$__var" '%s' "$selected_proto"
+}
+
 teste_ping() {
   local entrada
   header "Teste de Ping"
 
-  if ! ensure_cmd ping iputils-ping "executar o teste de ping"; then
+  if ! ensure_cmd ping "executar o teste de ping"; then
     warn "Sem 'ping' não é possível realizar o teste."
     return 0
   fi
@@ -201,18 +263,7 @@ teste_ping() {
   fi
 
   local proto
-  while true; do
-    echo "Escolha o protocolo:"
-    echo "1) IPv4"
-    echo "2) IPv6"
-    echo "3) Ambos (padrão)"
-    ask "Protocolo (1-3) [3]: " proto
-    [[ -z "$proto" ]] && proto=3
-    case "$proto" in
-      1|2|3) break ;;
-      *) warn "Opção inválida!" ;;
-    esac
-  done
+  choose_protocol "$host" proto
 
   local success=0
   case "$proto" in
@@ -229,10 +280,8 @@ teste_ping() {
       echo
       echo ">>> Testando conectividade IPv6 com $host..."; if ping -6 -c 4 "$host"; then success=1; else warn "Falha no ping IPv6 para $host"; fi
       ;;
-    *)
-      err "Opção inválida!"; return 1
-      ;;
   esac
+
   if ((success)); then
     ok "Teste de ping concluído com sucesso."
   else
@@ -245,7 +294,6 @@ _run_trace() {
   if has_cmd traceroute; then
     traceroute "$ipver" "$host"
   elif has_cmd tracepath; then
-    # tracepath aceita -4/-6
     tracepath "$ipver" "$host"
   else
     err "Nem 'traceroute' nem 'tracepath' estão instalados."
@@ -257,10 +305,9 @@ teste_traceroute() {
   local entrada
   header "Teste de Traceroute"
 
-   # Garante ao menos uma ferramenta de traceroute disponível
   if ! has_cmd traceroute && ! has_cmd tracepath; then
     warn "Nenhuma ferramenta de traceroute encontrada (traceroute/tracepath)."
-    if ! ensure_cmd traceroute traceroute "executar o teste de traceroute"; then
+    if ! ensure_cmd traceroute "executar o teste de traceroute"; then
       warn "Sem instalar uma ferramenta de traceroute não é possível executar o teste."
       return 0
     fi
@@ -276,18 +323,7 @@ teste_traceroute() {
   fi
 
   local proto
-  while true; do
-    echo "Escolha o protocolo:"
-    echo "1) IPv4"
-    echo "2) IPv6"
-    echo "3) Ambos (padrão)"
-    ask "Protocolo (1-3) [3]: " proto
-    [[ -z "$proto" ]] && proto=3
-    case "$proto" in
-      1|2|3) break ;;
-      *) warn "Opção inválida!" ;;
-    esac
-  done
+  choose_protocol "$host" proto
 
   local success=0
   case "$proto" in
@@ -304,10 +340,8 @@ teste_traceroute() {
       echo
       echo ">>> Rastreando rota IPv6 até $host..."; if _run_trace -6 "$host"; then success=1; else warn "Falha ao executar traceroute IPv6 para $host"; fi
       ;;
-    *)
-      err "Opção inválida!"; return 1
-      ;;
   esac
+
   if ((success)); then
     ok "Traceroute concluído."
   else
@@ -344,30 +378,26 @@ info_sistema() {
 info_rede() {
   header "Informações de Rede"
 
-  if ! ensure_cmd ip iproute2 "exibir informações de rede"; then
+  if ! ensure_cmd ip "exibir informações de rede"; then
     warn "Sem o comando 'ip' não é possível listar endereços e rotas."
     return 0
   fi
 
   echo ">>> Endereços e Gateways"
-  if has_cmd ip; then
-    echo "Endereços IPv4:"
-    ip -o -4 addr show | awk '{print $2 ": " $4}'
-    echo
-    echo "Endereços IPv6:"
-    ip -o -6 addr show | awk '{print $2 ": " $4}'
-    echo
-    local gw4 gw6
-    gw4=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++){if($i=="via"){print $(i+1)}}}' | head -n1)
-    gw6=$(ip -6 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++){if($i=="via"){print $(i+1)}}}' | head -n1)
-    echo "Gateway IPv4: ${gw4:-N/D}"
-    echo "Gateway IPv6: ${gw6:-N/D}"
-  else
-    warn "'ip' não encontrado"
-  fi
+  echo "Endereços IPv4:"
+  ip -o -4 addr show | awk '{print $2 ": " $4}'
+  echo
+  echo "Endereços IPv6:"
+  ip -o -6 addr show | awk '{print $2 ": " $4}'
+  echo
+  local gw4 gw6
+  gw4=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++){if($i=="via"){print $(i+1)}}}' | head -n1)
+  gw6=$(ip -6 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++){if($i=="via"){print $(i+1)}}}' | head -n1)
+  echo "Gateway IPv4: ${gw4:-N/D}"
+  echo "Gateway IPv6: ${gw6:-N/D}"
 
   echo
-  echo "DNS:" 
+  echo "DNS:"
   if has_cmd resolvectl; then
     resolvectl dns || true
   elif [[ -r /etc/resolv.conf ]]; then
@@ -381,30 +411,36 @@ info_rede() {
 # Menu principal
 # ---------------------------------------------------------
 
-opt=""
-while true; do
-  clear || true
-  echo "======================================"
-  echo "   SUPORTE LINUX - Ferramenta v$VERSION"
-  echo "======================================"
-  echo "Escolha uma opção:"
-  echo "1) Teste de Ping"
-  echo "2) Teste de Traceroute"
-  echo "3) Informações do Sistema"
-  echo "4) Informações de Rede"
-  echo "0) Sair (atalho: q)"
-  echo "--------------------------------------"
-  ask "Opção: " opt
+main() {
+  local opt=""
+  while true; do
+    clear || true
+    echo "======================================"
+    echo "   SUPORTE LINUX - Ferramenta v$VERSION"
+    echo "======================================"
+    echo "Escolha uma opção:"
+    echo "1) Teste de Ping"
+    echo "2) Teste de Traceroute"
+    echo "3) Informações do Sistema"
+    echo "4) Informações de Rede"
+    echo "0) Sair (atalho: q)"
+    echo "--------------------------------------"
+    ask "Opção: " opt
 
-  case $opt in
-    1) teste_ping ;;
-    2) teste_traceroute ;;
-    3) info_sistema ;;
-    4) info_rede ;;
-    0|q|Q) echo "Saindo..."; exit 0 ;;
-    *) err "Opção inválida!" ;;
-  esac
+    case $opt in
+      1) teste_ping || true ;;
+      2) teste_traceroute || true ;;
+      3) info_sistema || true ;;
+      4) info_rede || true ;;
+      0|q|Q) echo "Saindo..."; return 0 ;;
+      *) err "Opção inválida!" ;;
+    esac
 
-  echo
-  read -r -p "Pressione ENTER para voltar ao menu..." _pause || true
-done
+    echo
+    read -r -p "Pressione ENTER para voltar ao menu..." _pause || true
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
