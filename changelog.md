@@ -2,6 +2,21 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.2.8 - 2026-09-04
+
+### Corrigido
+- Validação de IPv6 agora verifica a estrutura do endereço em vez de apenas caracteres permitidos, evitando classificar como IPv6 entradas inválidas como `1::2::3`, `12345::1` e endereços MAC.
+- Validação cobre compressão `::`, limite de 8 grupos de 16 bits, hextetos de 1 a 4 dígitos hexadecimais, IPv4 embutido no final e zone-id (`%interface`).
+- `source suporte.sh` não altera mais `errexit`, `nounset`, `pipefail` nem substitui os traps `INT`/`TERM` do shell chamador; strict mode e traps passam a ser ativados somente na execução normal do programa.
+
+### Adicionado
+- Testes de regressão específicos para os casos apontados pelo review automatizado do Codex no PR #1.
+- Testes para IPv6 válidos (`::`, `::1`, IPv4 embutido, endereço completo e zone-id) e diversos formatos inválidos.
+- Teste automatizado que confirma a preservação das opções e traps do shell ao carregar o arquivo com `source`.
+
+### Alterado
+- `README.md`, `Testes.md`, cabeçalho e variável `VERSION` atualizados para `v0.2.8`.
+
 ## v0.2.7 - 2026-09-04
 
 ### Adicionado

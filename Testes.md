@@ -1,4 +1,4 @@
-# Checklist de Testes - Suporte Linux v0.2.7
+# Checklist de Testes - Suporte Linux v0.2.8
 
 ## 1. Testes automatizados
 
@@ -13,8 +13,11 @@ O teste automatizado deve validar:
 - versão interna do script;
 - extração de host em IPv4, domínio, URL e `host:porta`;
 - extração correta de IPv6 puro e `[IPv6]:porta`;
-- detecção de IPv4 e IPv6 literais;
+- detecção estrutural de IPv4 e IPv6 literais;
+- IPv6 comprimido (`::`), IPv4 embutido e zone-id (`%interface`);
+- rejeição de IPv6 malformado, incluindo compressão duplicada, hexteto com mais de 4 dígitos e MAC address;
 - rejeição de IPv4 fora da faixa válida;
+- preservação de `errexit`, `nounset`, `pipefail` e traps ao usar `source suporte.sh`;
 - mapeamento de pacotes para `apt`/`apt-get`, `dnf`/`yum` e `pacman`.
 
 ## 2. Usabilidade
@@ -29,7 +32,8 @@ O teste automatizado deve validar:
 ## 3. Testes de Ping
 
 - IPv4 literal (ex.: `8.8.8.8`) seleciona IPv4 automaticamente e não tenta IPv6.
-- IPv6 literal seleciona IPv6 automaticamente e não tenta IPv4.
+- IPv6 literal válido seleciona IPv6 automaticamente e não tenta IPv4.
+- Entrada parecida com IPv6, mas estruturalmente inválida, não é classificada automaticamente como IPv6.
 - Domínio exibe seletor IPv4 / IPv6 / Ambos.
 - Enter no seletor de domínio usa `Ambos` como padrão.
 - Opção inválida no seletor de protocolo repete a pergunta.
@@ -40,7 +44,7 @@ O teste automatizado deve validar:
 ## 4. Testes de Traceroute
 
 - IPv4 literal seleciona IPv4 automaticamente.
-- IPv6 literal seleciona IPv6 automaticamente.
+- IPv6 literal válido seleciona IPv6 automaticamente.
 - Domínio permite escolher IPv4, IPv6 ou ambos.
 - `traceroute` mostra os saltos corretamente quando instalado.
 - Na ausência de `traceroute`, `tracepath` é usado quando disponível.
@@ -76,11 +80,35 @@ Validar instalação automática em ambiente descartável ou VM, nunca em equipa
 
 ## 8. Resiliência
 
-- Ctrl+C encerra de forma controlada com código 130.
+- Ctrl+C encerra de forma controlada com código 130 durante a execução normal.
 - Entrada contendo sequências de escape/setas não derruba o programa.
 - Execução com STDIN redirecionado funciona mesmo sem `/dev/tty` utilizável.
 - Funções podem retornar erro sem que o menu principal seja encerrado por `set -e`.
 - O arquivo pode ser carregado com `source suporte.sh` sem iniciar o menu automaticamente.
+- Ao ser carregado com `source`, o script não altera strict mode nem traps do shell chamador.
+
+## Casos de regressão IPv6 obrigatórios
+
+Devem ser aceitos:
+
+- `2001:db8::1`
+- `::1`
+- `::`
+- `fe80::1%eth0`
+- `::ffff:192.168.1.1`
+- `2001:db8:0:1:1:1:1:1`
+
+Devem ser rejeitados como IPv6 literal:
+
+- `1::2::3`
+- `12345::1`
+- `de:ad:be:ef:00:01`
+- `2001:db8:::1`
+- `gggg::1`
+- `::ffff:999.1.1.1`
+- `fe80::1%`
+- `fe80::1%eth0%bad`
+- `1:2:3:4:5:6:7:8:9`
 
 ## Cenário de validação recomendado
 
