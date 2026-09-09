@@ -91,7 +91,17 @@ A estratégia inicial era manter um arquivo Python, usar biblioteca padrão e pr
 - [Python: subprocess](https://docs.python.org/3/library/subprocess.html): execução com argumentos separados e códigos de retorno.
 - [Python: unittest.mock](https://docs.python.org/3/library/unittest.mock.html): isolamento de comandos externos e fluxos de instalação.
 
-Os itens manuais abaixo são **pendências de homologação**, não resultados já obtidos. Priorize terminal/SSH real, redes IPv4/IPv6 e VMs das três famílias antes do merge. Não remova dependências nem altere o sistema de produção apenas para testar.
+### Validação manual relatada pelo usuário
+
+Após a implementação, o usuário executou a suíte automatizada e o roteiro manual no Ubuntu e informou que os testes passaram. Foram apresentados resultados de Ping, Traceroute, informações do sistema, rede e interrupção por Ctrl+C. Esta evidência é um relato do usuário, não uma execução adicional feita pelo agente. A versão exata do Ubuntu não foi informada.
+
+- Ping externo respondeu por IPv4; a tentativa IPv6 do hostname apresentado falhou, com aviso e retorno ao menu.
+- Traceroute executou por IPv4 até o limite de saltos; isso não comprova chegada ao destino. A tentativa IPv6 falhou e foi sinalizada. A mensagem final segue o código de retorno do comando, conforme a referência Bash.
+- Memória, disco, interfaces e gateway foram comparados pelo usuário com comandos nativos. A pequena variação de memória entre execuções é esperada.
+- Ctrl+C exibiu a mensagem de interrupção. Embora o usuário tenha digitado `echo$?` sem espaço, a expansão para `echo130` evidencia o código 130 anterior.
+- Uma entrada curta como `q` foi tratada como hostname, conforme o Bash; não representa cancelamento fora do menu. Orientação adicional para nomes curtos e mensagens de sucesso parcial ficam para uma etapa posterior.
+
+Não foram armazenados endereços, nomes de interfaces ou especificações da máquina do usuário. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; instalação de pacotes permanece testada por mocks. Os itens abaixo continuam como roteiro reproduzível, sem implicar validação em distribuições não executadas. Não remova dependências nem altere o sistema de produção apenas para testar.
 
 ## 2. Usabilidade
 

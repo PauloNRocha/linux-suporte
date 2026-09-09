@@ -91,7 +91,7 @@ bash tests/test_suporte.sh
 
 Os testes Python usam `unittest`/`unittest.mock`, com comandos de diagnóstico e instalações simulados. Também comparam entradas e argumentos de comandos diretamente com o Bash preservado e verificam launcher, sinais e TTY com processos locais, sem conexão de rede.
 
-Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os testes passaram localmente com Python 3.12.3. Validação de conectividade real e instalação em VMs Debian/Ubuntu, Fedora/RHEL e Arch Linux continua recomendada antes do merge; não foi executada nesta etapa.
+Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os testes passaram localmente com Python 3.12.3. O usuário também relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
 
 ## Limites preservados e ajustes pontuais
 
