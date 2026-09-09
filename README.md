@@ -2,7 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão em preparação: `v0.3.0` — migração da implementação principal de Bash para Python.
+- Versão atual: `v0.3.0` — migração da implementação principal de Bash para Python.
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -38,14 +38,12 @@ A implementação Python dispensa `sed`, `awk` e `grep`. Esses comandos continua
 
 A ferramenta prioriza `apt-get`, depois `apt`, `dnf`, `yum` e `pacman`. Antes de instalar, pergunta `Instalar ...? [s/N]`; somente `s` ou `sim` (sem distinção de maiúsculas) autoriza. Fora de root, exige `sudo`. Não atualiza índices, não remove pacotes e não executa `pacman -Sy`. Falhas e comandos ainda ausentes após a instalação são informados.
 
-## Obter a implementação para revisão
+## Instalação
 
 ```bash
-git clone --branch feature/python-rewrite https://github.com/PauloNRocha/linux-suporte.git
+git clone https://github.com/PauloNRocha/linux-suporte.git
 cd linux-suporte
 ```
-
-A clonagem dessa branch exige que ela já esteja disponível no remoto. Em um checkout local que contém a migração, basta usar a branch `feature/python-rewrite`. A versão `v0.3.0` ainda não é uma release publicada.
 
 ## Uso
 

@@ -19,7 +19,7 @@ A ideia é reunir em um único script testes úteis e informações relevantes, 
 - Usuários Linux que querem uma "caixa de ferramentas" pronta para diagnósticos.
 - Quem precisa coletar informações rápidas para abrir um chamado.
 
-## Funcionalidades atuais (v0.3.0 em preparação)
+## Funcionalidades atuais (v0.3.0)
 
 - Testes de conectividade: ping IPv4 e IPv6.
 - Teste de rotas: traceroute.

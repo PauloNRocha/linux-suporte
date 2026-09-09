@@ -2,7 +2,7 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
-## v0.3.0 - 2026-09-09 (em preparação, não publicada)
+## v0.3.0 - 2026-09-09
 
 ### Alterado
 
