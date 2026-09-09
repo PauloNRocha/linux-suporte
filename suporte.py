@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+# SUPORTE LINUX - Ferramenta de diagnóstico (v0.3.0)
+# Autor: Paulo Rocha
+# Desenvolvimento: ChatGPT (OpenAI) / Codex
+# Licença: MIT
+"""Migração da v0.2.8: biblioteca padrão e comandos nativos do Linux."""
+
+import ipaddress
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+
+VERSION = "0.3.0"
+
+
+def message(prefix, text, color, error=False):
+    stream = sys.stderr if error else sys.stdout
+    label = f"\033[{color}m{prefix}\033[0m" if stream.isatty() else prefix
+    print(f"{label} {text}", file=stream, flush=True)
+
+
+def ok(text):
+    message("[OK]", text, 32)
+
+
+def warn(text):
+    message("[!]", text, 33)
+
+
+def err(text):
+    message("[X]", text, 31, error=True)
+
+
+def header(text):
+    message("\n==>", text, 34)
+
+
+def ask(prompt):
+    """Prefere o TTY controlador; EOF encerra em vez de repetir o menu."""
+    if not sys.stdin.isatty():
+        try:
+            # r+ exige seek em BufferedRandom; TTY precisa de streams separados.
+            with open("/dev/tty", "r", encoding="utf-8", errors="replace") as reader:
+                with open("/dev/tty", "w", encoding="utf-8") as writer:
+                    writer.write(prompt)
+                    writer.flush()
+                    line = reader.readline()
+                    if not line:
+                        raise EOFError
+                    return line.rstrip("\n")
+        except OSError:
+            pass
+    return input(prompt)
+
+
+def has_cmd(command):
+    return shutil.which(command) is not None
+
+
+def run_command(args, capture=False, quiet_error=False):
+    """Nunca interpreta argumentos como shell; falhas locais são recuperáveis."""
+    try:
+        return subprocess.run(
+            args, check=False, text=True, errors="replace",
+            stdout=subprocess.PIPE if capture else None,
+            stderr=subprocess.DEVNULL if quiet_error else None,
+        )
+    except OSError as exc:
+        err(f"Não foi possível executar '{args[0]}': {exc}")
+        return subprocess.CompletedProcess(args, 127, stdout="")
+
+
+def detect_pkg_manager():
+    return next((pm for pm in ("apt-get", "apt", "dnf", "yum", "pacman")
+                 if has_cmd(pm)), "")
+
+
+def package_for_cmd(command, pm):
+    if pm not in ("apt-get", "apt", "dnf", "yum", "pacman"):
+        return ""
+    return {
+        "ping": "iputils-ping" if pm in ("apt-get", "apt") else "iputils",
+        "ip": "iproute" if pm in ("dnf", "yum") else "iproute2",
+        "traceroute": "traceroute",
+    }.get(command, "")
+
+
+def install_pkg(package):
+    pm = detect_pkg_manager()
+    if not pm:
+        err("Nenhum gerenciador de pacotes suportado encontrado (apt, dnf, yum ou pacman).")
+        return False
+    args = ([pm, "-S", "--noconfirm", package] if pm == "pacman"
+            else [pm, "install", "-y", package])
+    if os.geteuid() != 0:
+        if not has_cmd("sudo"):
+            err(f"Permissão negada: execute como root ou tenha 'sudo' configurado para instalar '{package}'.")
+            return False
+        args.insert(0, "sudo")
+    print(f">>> Instalando pacote '{package}' via {pm}...", flush=True)
+    if run_command(args).returncode:
+        err(f"Falha ao instalar '{package}'.")
+        return False
+    ok(f"Pacote '{package}' instalado.")
+    return True
+
+
+def ensure_cmd(command, purpose):
+    if has_cmd(command):
+        return True
+    warn(f"Comando '{command}' não encontrado.")
+    pm = detect_pkg_manager()
+    if not pm:
+        err("Nenhum gerenciador de pacotes suportado encontrado (apt, dnf, yum ou pacman).")
+        return False
+    package = package_for_cmd(command, pm)
+    if not package:
+        err(f"Não foi possível determinar automaticamente o pacote de '{command}' para '{pm}'.")
+        warn("Instale o comando manualmente e tente novamente.")
+        return False
+    if ask(f"Instalar o pacote '{package}' agora? [s/N]: ").lower() in ("s", "sim"):
+        if not install_pkg(package):
+            return False
+        if has_cmd(command):
+            return True
+        err(f"Mesmo após instalar '{package}', '{command}' não foi encontrado.")
+        return False
+    warn(f"Não é possível continuar: {purpose} sem '{command}'.")
+    return False
+
+
+def _decimal_ipv4(address):
+    """Compatibilidade com os octetos decimais de 1–3 dígitos do Bash."""
+    if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}", address):
+        raise ValueError("IPv4 inválido")
+    return str(ipaddress.IPv4Address(".".join(str(int(x)) for x in address.split("."))))
+
+
+def is_ipv4_literal(address):
+    try:
+        _decimal_ipv4(address)
+        return True
+    except ValueError:
+        return False
+
+
+def is_ipv6_literal(address):
+    address, separator, zone = address.partition("%")
+    if separator and (not zone or not all(c.isalnum() or c in "_.-" for c in zone)):
+        return False
+    try:
+        if "." in address:
+            prefix, colon, tail = address.rpartition(":")
+            address = prefix + colon + _decimal_ipv4(tail)
+        ipaddress.IPv6Address(address)
+        return True
+    except ValueError:
+        return False
+
+
+def extrair_host(entrada):
+    host = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", entrada)
+    host = "".join(c for c in host if c.isprintable()).strip()
+    if "://" in host:
+        host = host.split("://", 1)[1]
+    host = re.split(r"[/?#]", host, maxsplit=1)[0]
+    host = host.rsplit("@", 1)[-1]
+    bracketed = re.fullmatch(r"\[([^]]+)\](?::[0-9]+)?", host)
+    if bracketed:
+        host = bracketed[1]
+    elif host.count(":") == 1 and re.fullmatch(r"[0-9]+", host.rsplit(":", 1)[1]):
+        host = host.rsplit(":", 1)[0]
+    host = host.strip()
+    # Mesmo com shell=False, um host começando com '-' seria uma opção.
+    if host.startswith("-"):
+        return ""
+    return host if any(c.isalnum() for c in host) or is_ipv6_literal(host) else ""
+
+
+def choose_protocol(host):
+    for valid, choice, family in ((is_ipv4_literal, "1", 4), (is_ipv6_literal, "2", 6)):
+        if valid(host):
+            print(f">>> Endereço IPv{family} detectado; usando IPv{family} automaticamente.")
+            return choice
+    while True:
+        print("Escolha o protocolo:\n1) IPv4\n2) IPv6\n3) Ambos (padrão)")
+        choice = ask("Protocolo (1-3) [3]: ") or "3"
+        if choice in ("1", "2", "3"):
+            return choice
+        warn("Opção inválida!")
+
+
+def _run_trace(ipver, host):
+    for command in ("traceroute", "tracepath"):
+        if has_cmd(command):
+            return run_command([command, ipver, host]).returncode == 0
+    err("Nem 'traceroute' nem 'tracepath' estão instalados.")
+    return False
+
+
+def _network_test(trace=False):
+    header("Teste de Traceroute" if trace else "Teste de Ping")
+    if trace:
+        if not has_cmd("traceroute") and not has_cmd("tracepath"):
+            warn("Nenhuma ferramenta de traceroute encontrada (traceroute/tracepath).")
+            if not ensure_cmd("traceroute", "executar o teste de traceroute"):
+                warn("Sem instalar uma ferramenta de traceroute não é possível executar o teste.")
+                return
+    elif not ensure_cmd("ping", "executar o teste de ping"):
+        warn("Sem 'ping' não é possível realizar o teste.")
+        return
+    host = extrair_host(ask("Digite o host para traceroute: " if trace else "Digite o host para testar: "))
+    if not host:
+        err("Entrada inválida. Digite apenas domínio ou IP.")
+        return
+    families = {"1": (4,), "2": (6,), "3": (4, 6)}[choose_protocol(host)]
+    success = False
+    for family in families:
+        if trace:
+            print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
+            result = _run_trace(f"-{family}", host)
+        else:
+            print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
+            result = run_command(["ping", f"-{family}", "-c", "4", host]).returncode == 0
+        if not result:
+            action = "ao executar traceroute" if trace else "no ping"
+            warn(f"Falha {action} IPv{family} para {host}")
+        success = success or result
+    if success:
+        ok("Traceroute concluído." if trace else "Teste de ping concluído com sucesso.")
+    else:
+        warn("Nenhum traceroute foi bem-sucedido. Verifique o host ou a conectividade." if trace
+             else "Nenhum ping obteve resposta. Verifique o host ou a conectividade.")
+
+
+def teste_ping():
+    _network_test()
+
+
+def teste_traceroute():
+    _network_test(trace=True)
+
+
+def read_file(path):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _cpu_model(text):
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        if sep and key.strip() in ("Model name", "Nome do modelo", "model name"):
+            return value.strip()
+    return ""
+
+
+def info_sistema():
+    header("Informações do Sistema")
+    print(">>> Informações de Hardware")
+    cpu = _cpu_model(run_command(["lscpu"], capture=True).stdout) if has_cmd("lscpu") else ""
+    cpu = cpu or _cpu_model(read_file("/proc/cpuinfo"))
+    print(f"CPU: {cpu or 'Não foi possível detectar'}\n\nMemória RAM:", flush=True)
+    if has_cmd("free"):
+        if run_command(["free", "-h"]).returncode:
+            warn("'free' falhou")
+    else:
+        warn("'free' não encontrado")
+    print("\nDisco rígido:", flush=True)
+    if has_cmd("df"):
+        result = run_command(["df", "-h", "--total"], capture=True)
+        if result.returncode:
+            warn("'df --total' não disponível; mostrando visão padrão:")
+            if run_command(["df", "-h"]).returncode:
+                warn("'df' falhou")
+        elif result.stdout.splitlines():
+            print(result.stdout.splitlines()[-1])
+    else:
+        warn("'df' não encontrado")
+
+
+def info_rede():
+    header("Informações de Rede")
+    if not ensure_cmd("ip", "exibir informações de rede"):
+        warn("Sem o comando 'ip' não é possível listar endereços e rotas.")
+        return
+    print(">>> Endereços e Gateways")
+    for family in (4, 6):
+        print(f"Endereços IPv{family}:")
+        result = run_command(["ip", "-o", f"-{family}", "addr", "show"], capture=True)
+        if result.returncode:
+            warn(f"Falha ao listar endereços IPv{family}.")
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) >= 4:
+                print(f"{fields[1]}: {fields[3]}")
+    for family in (4, 6):
+        result = run_command(["ip", f"-{family}", "route", "show", "default"], capture=True, quiet_error=True)
+        gateway = "N/D"
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if "via" in fields and fields.index("via") + 1 < len(fields):
+                gateway = fields[fields.index("via") + 1]
+                break
+        print(f"Gateway IPv{family}: {gateway}")
+    print("\nDNS:", flush=True)
+    if has_cmd("resolvectl"):
+        if run_command(["resolvectl", "dns"]).returncode:
+            warn("'resolvectl dns' falhou")
+    else:
+        content = read_file("/etc/resolv.conf")
+        if not content:
+            warn("Não foi possível determinar DNS")
+        for line in content.splitlines():
+            if line.startswith("nameserver") and len(line.split()) >= 2:
+                print(line.split()[1])
+
+
+def main():
+    actions = {"1": teste_ping, "2": teste_traceroute, "3": info_sistema, "4": info_rede}
+    while True:
+        if sys.stdout.isatty() and has_cmd("clear"):
+            run_command(["clear"])
+        print(f"======================================\n   SUPORTE LINUX - Ferramenta v{VERSION}\n"
+              "======================================\nEscolha uma opção:\n1) Teste de Ping\n"
+              "2) Teste de Traceroute\n3) Informações do Sistema\n4) Informações de Rede\n"
+              "0) Sair (atalho: q)\n--------------------------------------")
+        option = ask("Opção: ")
+        if option in ("0", "q", "Q"):
+            print("Saindo...")
+            return 0
+        if option in actions:
+            actions[option]()
+        else:
+            err("Opção inválida!")
+        ask("\nPressione ENTER para voltar ao menu...")
+
+
+def _interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+def cli():
+    # Instalar/restaurar sinais só na execução; importar não muda o chamador.
+    previous = {sig: signal.signal(sig, _interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        return main()
+    except EOFError:
+        print("\nSaindo: fim da entrada.")
+        return 0
+    except KeyboardInterrupt:
+        warn("Interrompido")
+        return 130
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+if __name__ == "__main__":
+    sys.exit(cli())

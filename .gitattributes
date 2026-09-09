@@ -4,3 +4,4 @@
 # Ensure LF endings for scripts and docs (avoid CRLF on Windows)
 *.sh text eol=lf
 *.md text eol=lf
+*.py text eol=lf

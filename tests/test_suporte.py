@@ -1,0 +1,449 @@
+"""Paridade da v0.2.8 e falhas recuperáveis, sem rede nem instalação real."""
+import contextlib
+import importlib
+import io
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import call, patch
+
+import suporte as s
+
+ROOT = Path(__file__).resolve().parents[1]
+VALID4 = ("8.8.8.8", "192.168.1.1", "0.0.0.0", "255.255.255.255", "001.002.003.004")
+INVALID4 = ("999.1.1.1", "example.com", "1.2.3", "1.2.3.4.5", "-1.2.3.4", "1234.2.3.4")
+VALID6 = ("2001:db8::1", "::1", "::", "fe80::1%eth0", "::ffff:192.168.1.1",
+          "2001:db8:0:1:1:1:1:1", "fe80::1%2", "fe80::1%enp0s3.10",
+          "::ffff:001.002.003.004")
+INVALID6 = ("8.8.8.8", "1::2::3", "12345::1", "de:ad:be:ef:00:01", "2001:db8:::1",
+            "gggg::1", "2001:db8:192.0.2.1", "::ffff:999.1.1.1", "fe80::1%",
+            "fe80::1%eth0%bad", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7:8:",
+            "fe80::1%eth/0", "fe80::1%eth 0")
+HOSTS = {
+    "8.8.8.8": "8.8.8.8", "8.8.8.8:53": "8.8.8.8",
+    "https://uol.com.br/games?a=1#x": "uol.com.br",
+    "[2001:db8::1]": "2001:db8::1", "[2001:db8::1]:443": "2001:db8::1",
+    "https://[2001:db8::1]:443/test": "2001:db8::1", "2001:db8::1": "2001:db8::1",
+    "   example.com   ": "example.com", "example.com:443": "example.com",
+    "tcp://user:pass@example.com:80/path": "example.com", "uol.com.br/games": "uol.com.br",
+    "example.com?q=1": "example.com", "example.com#fragment": "example.com",
+    "[fe80::1%eth0]:80": "fe80::1%eth0", "::ffff:192.168.1.1": "::ffff:192.168.1.1",
+    "\x1b[A\t example.com\n": "example.com", "\x1b[A": "", "": "", "   ": "",
+}
+
+
+def completed(args=None, code=0, stdout=""):
+    return subprocess.CompletedProcess(args or [], code, stdout=stdout)
+
+
+class QuietTest(unittest.TestCase):
+    def setUp(self):
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        self.out, self.err = io.StringIO(), io.StringIO()
+        self.stack.enter_context(contextlib.redirect_stdout(self.out))
+        self.stack.enter_context(contextlib.redirect_stderr(self.err))
+        # Uma falha de mock jamais deve alcançar comandos/instalações reais.
+        self.external = self.stack.enter_context(patch.object(s.subprocess, "run", side_effect=AssertionError("Comando externo não mockado")))
+
+
+class ParserTests(QuietTest):
+    def test_version(self):
+        self.assertEqual(s.VERSION, "0.3.0")
+
+    def test_host(self):
+        for value, expected in HOSTS.items():
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), expected)
+
+    def test_ipv4(self):
+        for value in VALID4 + INVALID4:
+            with self.subTest(value=value):
+                self.assertEqual(s.is_ipv4_literal(value), value in VALID4)
+
+    def test_ipv6(self):
+        for value in VALID6 + INVALID6:
+            with self.subTest(value=value):
+                self.assertEqual(s.is_ipv6_literal(value), value in VALID6)
+
+    def test_unspecified_and_option_injection(self):
+        for value in ("::", "[::]", "https://[::]:80/"):
+            self.assertEqual(s.extrair_host(value), "::")
+        for value in ("-f", "--help", "https://-f/", " -c10 "):
+            self.assertEqual(s.extrair_host(value), "")
+
+    def test_auto_protocol(self):
+        with patch.object(s, "ask", side_effect=AssertionError("Literal não deve perguntar")):
+            for host in VALID4 + VALID6:
+                self.assertEqual(s.choose_protocol(host), "1" if host in VALID4 else "2")
+
+    def test_protocol_choices_default_retry_and_invalid_ipv6(self):
+        for answer, expected in (("1", "1"), ("2", "2"), ("3", "3"), ("", "3")):
+            with patch.object(s, "ask", side_effect=["bad", answer]) as ask:
+                self.assertEqual(s.choose_protocol("example.com"), expected)
+                self.assertEqual(ask.call_count, 2)
+        for host in INVALID6:
+            if s.is_ipv4_literal(host):
+                continue  # IPv4 válido é inválido como IPv6, mas continua automático.
+            with patch.object(s, "ask", return_value="1") as ask:
+                self.assertEqual(s.choose_protocol(host), "1")
+                ask.assert_called_once()
+
+
+class DependencyTests(QuietTest):
+    def test_package_matrix(self):
+        for pm in ("apt", "apt-get", "dnf", "yum", "pacman"):
+            expected = ("iputils-ping" if pm in ("apt", "apt-get") else "iputils",
+                        "iproute" if pm in ("dnf", "yum") else "iproute2", "traceroute")
+            for command, package in zip(("ping", "ip", "traceroute"), expected):
+                self.assertEqual(s.package_for_cmd(command, pm), package)
+            self.assertEqual(s.package_for_cmd("unknown", pm), "")
+        self.assertEqual(s.package_for_cmd("ping", "unknown"), "")
+
+    def test_manager_priority(self):
+        managers = ["apt-get", "apt", "dnf", "yum", "pacman"]
+        for index, expected in enumerate(managers):
+            with patch.object(s, "has_cmd", side_effect=lambda cmd: cmd in managers[index:]):
+                self.assertEqual(s.detect_pkg_manager(), expected)
+        with patch.object(s, "has_cmd", return_value=False):
+            self.assertEqual(s.detect_pkg_manager(), "")
+
+    def test_has_cmd(self):
+        for path in (None, "/usr/bin/ping"):
+            with patch.object(s.shutil, "which", return_value=path):
+                self.assertEqual(s.has_cmd("ping"), path is not None)
+
+    def test_existing_dependency(self):
+        with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask") as ask:
+            self.assertTrue(s.ensure_cmd("ping", "teste"))
+            ask.assert_not_called()
+
+    def test_missing_no_manager_or_mapping(self):
+        for pm in ("", "apt"):
+            with patch.object(s, "has_cmd", return_value=False), patch.object(s, "detect_pkg_manager", return_value=pm), patch.object(s, "ask") as ask:
+                self.assertFalse(s.ensure_cmd("unknown", "teste"))
+                ask.assert_not_called()
+
+    def test_declined_installation(self):
+        for answer in ("", "n", "yes"):
+            with patch.object(s, "has_cmd", return_value=False), patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s, "ask", return_value=answer), patch.object(s, "install_pkg") as install:
+                self.assertFalse(s.ensure_cmd("ping", "teste"))
+                install.assert_not_called()
+
+    def test_authorized_installation_and_recheck(self):
+        for installed, available in ((True, True), (True, False), (False, False)):
+            with patch.object(s, "has_cmd", side_effect=[False, available]), patch.object(s, "detect_pkg_manager", return_value="dnf"), patch.object(s, "ask", return_value="SIM"), patch.object(s, "install_pkg", return_value=installed) as install:
+                self.assertEqual(s.ensure_cmd("ping", "teste"), installed and available)
+                install.assert_called_once_with("iputils")
+
+    def test_install_commands_root_and_sudo(self):
+        for pm in ("apt", "apt-get", "dnf", "yum", "pacman"):
+            for uid in (0, 1000):
+                with self.subTest(pm=pm, uid=uid), patch.object(s, "detect_pkg_manager", return_value=pm), patch.object(s.os, "geteuid", return_value=uid), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", return_value=completed()) as run:
+                    self.assertTrue(s.install_pkg("traceroute"))
+                    args = [pm, "-S", "--noconfirm", "traceroute"] if pm == "pacman" else [pm, "install", "-y", "traceroute"]
+                    run.assert_called_once_with((["sudo"] if uid else []) + args)
+
+    def test_install_failure_no_sudo_no_manager(self):
+        with patch.object(s, "detect_pkg_manager", return_value=""):
+            self.assertFalse(s.install_pkg("traceroute"))
+        with patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s.os, "geteuid", return_value=1000), patch.object(s, "has_cmd", return_value=False):
+            self.assertFalse(s.install_pkg("traceroute"))
+        with patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s.os, "geteuid", return_value=0), patch.object(s, "run_command", return_value=completed(code=1)):
+            self.assertFalse(s.install_pkg("traceroute"))
+
+
+class DiagnosticTests(QuietTest):
+    def test_ping_calls(self):
+        for host, answers, families in (("8.8.8.8", [], (4,)), ("::", [], (6,)), ("fe80::1%eth0", [], (6,)), ("https://[::1]:443/x", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
+            with self.subTest(host=host, families=families), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run:
+                s.teste_ping()
+                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)]) for f in families])
+
+    def test_trace_calls_and_precedence(self):
+        for tool in ("traceroute", "tracepath"):
+            for host, answers, families in (("8.8.8.8", [], (4,)), ("::1", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
+                with patch.object(s, "has_cmd", side_effect=lambda c: c == tool or (tool == "traceroute" and c == "tracepath")), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run, patch.object(s, "ensure_cmd") as ensure:
+                    s.teste_traceroute()
+                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host]) for f in families])
+                    ensure.assert_not_called()
+
+    def test_trace_absence_and_install(self):
+        with patch.object(s, "has_cmd", return_value=False), patch.object(s, "ensure_cmd", return_value=False) as ensure, patch.object(s, "ask") as ask:
+            s.teste_traceroute()
+            ensure.assert_called_once_with("traceroute", "executar o teste de traceroute")
+            ask.assert_not_called()
+            self.assertFalse(s._run_trace("-4", "example.com"))
+        with patch.object(s, "has_cmd", side_effect=[False, False, True]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command", return_value=completed()) as run:
+            s.teste_traceroute()
+            run.assert_called_once_with(["traceroute", "-6", "::1"])
+
+    def test_ping_absent(self):
+        with patch.object(s, "ensure_cmd", return_value=False), patch.object(s, "ask") as ask:
+            s.teste_ping()
+            ask.assert_not_called()
+
+    def test_invalid_input_no_command(self):
+        for fn in (s.teste_ping, s.teste_traceroute):
+            for host in ("", "\x1b[A", "--help"):
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", return_value=host), patch.object(s, "run_command") as run:
+                    fn()
+                    run.assert_not_called()
+
+    def test_partial_and_total_failures(self):
+        for fn in (s.teste_ping, s.teste_traceroute):
+            for codes in ((1, 1), (1, 0), (0, 1)):
+                self.out.seek(0)
+                self.out.truncate()
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", ""]), patch.object(s, "run_command", side_effect=[completed(code=c) for c in codes]) as run:
+                    fn()
+                    self.assertEqual(run.call_count, 2)
+                    self.assertEqual("[OK]" in self.out.getvalue(), 0 in codes)
+                    self.assertIn("Falha", self.out.getvalue())
+
+
+class InformationTests(QuietTest):
+    def test_system_commands_and_cpu_languages(self):
+        for key in ("Model name", "Nome do modelo"):
+            with patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", side_effect=[completed(stdout=f"{key}: CPU exemplo\n"), completed(), completed(stdout="header\n/dev/a 1G\ntotal 1G\n")]) as run:
+                s.info_sistema()
+                self.assertEqual(run.call_args_list, [call(["lscpu"], capture=True), call(["free", "-h"]), call(["df", "-h", "--total"], capture=True)])
+                self.assertIn("CPU: CPU exemplo", self.out.getvalue())
+                self.assertIn("total 1G", self.out.getvalue())
+                self.assertNotIn("/dev/a", self.out.getvalue())
+
+    def test_cpu_fallback_and_missing_tools(self):
+        with patch.object(s, "has_cmd", return_value=False), patch.object(s, "read_file", return_value="model name : CPU proc\n") as read:
+            s.info_sistema()
+            read.assert_called_once_with("/proc/cpuinfo")
+            self.assertIn("CPU proc", self.out.getvalue())
+            self.assertIn("'free' não encontrado", self.out.getvalue())
+            self.assertIn("'df' não encontrado", self.out.getvalue())
+        with patch.object(s, "has_cmd", return_value=False), patch.object(s, "read_file", return_value=""):
+            s.info_sistema()
+            self.assertIn("Não foi possível detectar", self.out.getvalue())
+
+    def test_lscpu_failure_df_fallback_free_failure(self):
+        with patch.object(s, "has_cmd", return_value=True), patch.object(s, "read_file", return_value="model name: CPU fallback"), patch.object(s, "run_command", side_effect=[completed(code=1), completed(code=1), completed(code=1), completed(code=1)]) as run:
+            s.info_sistema()
+            self.assertEqual(run.call_args_list[-1], call(["df", "-h"]))
+            for text in ("CPU fallback", "'df --total'", "'df' falhou", "'free' falhou"):
+                self.assertIn(text, self.out.getvalue())
+
+    def test_network_commands_addresses_gateways_dns(self):
+        outputs = ["2: eth0 inet 192.0.2.2/24 scope global\n", "2: eth0 inet6 2001:db8::2/64 scope global\n", "default via 192.0.2.1 dev eth0\ndefault via 192.0.2.9 dev eth1\n", "default via fe80::1 dev eth0\n", ""]
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", side_effect=[completed(stdout=x) for x in outputs]) as run:
+            s.info_rede()
+            self.assertEqual(run.call_args_list, [call(["ip", "-o", "-4", "addr", "show"], capture=True), call(["ip", "-o", "-6", "addr", "show"], capture=True), call(["ip", "-4", "route", "show", "default"], capture=True, quiet_error=True), call(["ip", "-6", "route", "show", "default"], capture=True, quiet_error=True), call(["resolvectl", "dns"])])
+            for text in ("eth0: 192.0.2.2/24", "eth0: 2001:db8::2/64", "Gateway IPv4: 192.0.2.1", "Gateway IPv6: fe80::1"):
+                self.assertIn(text, self.out.getvalue())
+            self.assertNotIn("192.0.2.9", self.out.getvalue())
+
+    def test_network_missing_ip(self):
+        with patch.object(s, "ensure_cmd", return_value=False), patch.object(s, "run_command") as run:
+            s.info_rede()
+            run.assert_not_called()
+
+    def test_network_failures_and_resolv_conf_fallback(self):
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=False), patch.object(s, "run_command", return_value=completed(code=1)), patch.object(s, "read_file", return_value="# comment\nnameserver 192.0.2.53\nnameserver 2001:db8::53\n") as read:
+            s.info_rede()
+            read.assert_called_once_with("/etc/resolv.conf")
+            for text in ("Gateway IPv4: N/D", "Gateway IPv6: N/D", "192.0.2.53", "2001:db8::53", "Falha ao listar"):
+                self.assertIn(text, self.out.getvalue())
+
+    def test_resolvectl_failure_preserves_bash_selection(self):
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", return_value=completed(code=1)), patch.object(s, "read_file") as read:
+            s.info_rede()
+            read.assert_not_called()
+            self.assertIn("'resolvectl dns' falhou", self.out.getvalue())
+
+    def test_no_dns_file(self):
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=False), patch.object(s, "run_command", return_value=completed()), patch.object(s, "read_file", return_value=""):
+            s.info_rede()
+            self.assertIn("Não foi possível determinar DNS", self.out.getvalue())
+
+    def test_read_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "file"
+            self.assertEqual(s.read_file(path), "")
+            path.write_text("conteúdo", encoding="utf-8")
+            self.assertEqual(s.read_file(path), "conteúdo")
+
+
+class RuntimeTests(QuietTest):
+    def test_run_command_argument_boundaries(self):
+        self.external.side_effect = None
+        self.external.return_value = completed()
+        args = ["ping", "-4", "-c", "4", "example;$(touch marker)"]
+        s.run_command(args)
+        self.external.assert_called_once_with(args, check=False, text=True, errors="replace", stdout=None, stderr=None)
+
+    def test_os_errors_recover(self):
+        for error in (FileNotFoundError("ausente"), PermissionError("negado")):
+            self.external.side_effect = error
+            self.assertEqual(s.run_command(["ping"], capture=True).returncode, 127)
+            self.assertIn("Não foi possível executar", self.err.getvalue())
+
+    def test_menu_exit_and_dispatch(self):
+        for key in ("0", "q", "Q"):
+            with patch.object(s, "ask", return_value=key):
+                self.assertEqual(s.main(), 0)
+        for key, name in (("1", "teste_ping"), ("2", "teste_traceroute"), ("3", "info_sistema"), ("4", "info_rede")):
+            with patch.object(s, name) as action, patch.object(s, "ask", side_effect=[key, "", "q"]):
+                self.assertEqual(s.main(), 0)
+                action.assert_called_once()
+
+    def test_menu_recovers_invalid_option_input_and_command_failure(self):
+        with patch.object(s, "ask", side_effect=["bad", "", "1", "", "", "1", "::1", "", "q"]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "run_command", return_value=completed(code=1)):
+            self.assertEqual(s.main(), 0)
+            self.assertIn("Opção inválida", self.err.getvalue())
+            self.assertIn("Entrada inválida", self.err.getvalue())
+            self.assertIn("Nenhum ping", self.out.getvalue())
+
+    def test_ask_stdin_without_tty_and_eof(self):
+        with patch.object(s.sys, "stdin", io.StringIO("q\n")), patch("builtins.open", side_effect=OSError("sem tty")):
+            self.assertEqual(s.ask("Opção: "), "q")
+            with self.assertRaises(EOFError):
+                s.ask("Opção: ")
+
+    def test_ask_controlling_tty(self):
+        from unittest.mock import MagicMock
+        tty = MagicMock()
+        tty.__enter__.return_value = tty
+        tty.readline.return_value = "2\n"
+        with patch.object(s.sys, "stdin", io.StringIO("ignorado")), patch("builtins.open", return_value=tty):
+            self.assertEqual(s.ask("Protocolo: "), "2")
+            tty.write.assert_called_once_with("Protocolo: ")
+            tty.readline.return_value = ""
+            with self.assertRaises(EOFError):
+                s.ask("Protocolo: ")
+
+    def test_cli_eof_interrupt_and_signal_restore(self):
+        before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+        for exception, code in ((EOFError, 0), (KeyboardInterrupt, 130)):
+            with patch.object(s, "main", side_effect=exception):
+                self.assertEqual(s.cli(), code)
+            self.assertEqual(before, {sig: signal.getsignal(sig) for sig in before})
+        with self.assertRaises(KeyboardInterrupt):
+            s._interrupt(signal.SIGTERM, None)
+
+    def test_import_no_menu_or_signal_change(self):
+        with patch.object(s.signal, "signal") as signals:
+            importlib.reload(s)
+            signals.assert_not_called()
+            self.external.assert_not_called()
+            self.assertEqual(self.out.getvalue(), "")
+
+    def test_message_colors_only_tty(self):
+        for tty in (False, True):
+            self.out.seek(0)
+            self.out.truncate()
+            with patch.object(self.out, "isatty", return_value=tty):
+                s.ok("sucesso")
+                s.warn("aviso")
+                s.header("seção")
+            self.assertEqual("\x1b[" in self.out.getvalue(), tty)
+        s.err("erro")
+        self.assertIn("[X] erro", self.err.getvalue())
+
+
+class BashParityTests(unittest.TestCase):
+    """Compara os casos com o Bash preservado; nunca chama diagnósticos reais."""
+    def bash(self, function, value):
+        return subprocess.run(["bash", "-c", 'source "$1"; "$2" "$3"', "_",
+                               str(ROOT / "legacy/suporte-v0.2.8.sh"), function, value],
+                              capture_output=True, text=True, check=False, timeout=10)
+
+    def test_parser_against_bash(self):
+        for value in HOSTS:
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), self.bash("extrair_host", value).stdout.rstrip("\n"))
+
+    def test_ip_classification_against_bash(self):
+        for fn, cases in (("is_ipv4_literal", VALID4 + INVALID4), ("is_ipv6_literal", VALID6 + INVALID6)):
+            for value in cases:
+                with self.subTest(fn=fn, value=value):
+                    self.assertEqual(getattr(s, fn)(value), self.bash(fn, value).returncode == 0)
+
+    def test_diagnostic_arguments_against_bash(self):
+        # Funções Bash substituem os binários; nenhum pacote ou rede é acessado.
+        code = r'''source "$1"
+          has_cmd() { return 0; }
+          ask() { if [[ "$1" == Protocolo* ]]; then printf -v "$2" 3; else printf -v "$2" example.com; fi; }
+          ping() { printf 'ARGV ping'; printf ' <%s>' "$@"; printf '\n'; }
+          traceroute() { printf 'ARGV traceroute'; printf ' <%s>' "$@"; printf '\n'; }
+          "$2"
+        '''
+        for name in ("teste_ping", "teste_traceroute"):
+            bash = subprocess.run(["bash", "-c", code, "_", str(ROOT / "legacy/suporte-v0.2.8.sh"), name], capture_output=True, text=True, timeout=5, check=True)
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", "3"]), patch.object(s, "run_command", return_value=completed()) as run:
+                getattr(s, name)()
+            expected = ["ARGV " + c.args[0][0] + "".join(f" <{arg}>" for arg in c.args[0][1:]) for c in run.call_args_list]
+            self.assertEqual([line for line in bash.stdout.splitlines() if line.startswith("ARGV ")], expected)
+
+    def test_real_signals(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with subprocess.Popen([sys.executable, str(ROOT / "suporte.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True) as proc:
+                try:
+                    # O menu confirma que cli já registrou seus handlers.
+                    self.assertIn("===", proc.stdout.readline())
+                    proc.send_signal(sig)
+                    stdout, stderr = proc.communicate(timeout=5)
+                    self.assertEqual(proc.returncode, 130, stderr)
+                    self.assertIn("Interrompido", stdout)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate()
+
+    def test_launcher_missing_python(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = subprocess.run(["/bin/bash", str(ROOT / "suporte.sh")], env={"PATH": temp}, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 127)
+            self.assertIn("Python 3 não encontrado", result.stderr)
+
+    def test_launcher_from_other_directory_with_spaces(self):
+        import shutil
+        with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
+            for name in ("suporte.sh", "suporte.py"):
+                shutil.copyfile(ROOT / name, Path(temp) / name)
+            result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("v0.3.0", result.stdout)
+            self.assertIn("Saindo...", result.stdout)
+
+    def test_real_controlling_tty_with_redirected_stdin(self):
+        import os
+        import pty
+        master, slave = pty.openpty()
+        try:
+            code = ("import os, fcntl, termios, sys; os.setsid(); "
+                    "fcntl.ioctl(int(sys.argv[1]), termios.TIOCSCTTY, 0); "
+                    "import suporte; print('RESPOSTA=' + suporte.ask('Protocolo: '))")
+            with subprocess.Popen([sys.executable, "-c", code, str(slave)],
+                                  pass_fds=(slave,), cwd=ROOT, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
+                os.write(master, b"2\n")
+                try:
+                    stdout, stderr = proc.communicate("entrada errada\n", timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+                    self.fail("Leitura do TTY não terminou")
+                self.assertEqual(proc.returncode, 0, stderr)
+                self.assertIn("RESPOSTA=2", stdout)
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_redirected_eof_does_not_loop(self):
+        result = subprocess.run([sys.executable, str(ROOT / "suporte.py")], input="", capture_output=True, text=True, start_new_session=True, timeout=5)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("fim da entrada", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

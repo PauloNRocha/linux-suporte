@@ -19,7 +19,7 @@ A ideia é reunir em um único script testes úteis e informações relevantes, 
 - Usuários Linux que querem uma "caixa de ferramentas" pronta para diagnósticos.
 - Quem precisa coletar informações rápidas para abrir um chamado.
 
-## Funcionalidades atuais (v0.2)
+## Funcionalidades atuais (v0.3.0 em preparação)
 
 - Testes de conectividade: ping IPv4 e IPv6.
 - Teste de rotas: traceroute.
@@ -27,6 +27,10 @@ A ideia é reunir em um único script testes úteis e informações relevantes, 
 - Informações de rede: IP, gateway, DNS.
 - Interface interativa no terminal com menus simples.
 - Saídas claras e objetivas para facilitar suporte remoto.
+
+## Escopo da migração v0.3.0
+
+A migração de Bash para Python preserva as funcionalidades da v0.2.8. O roadmap abaixo permanece futuro; nenhum desses itens faz parte desta etapa. A matriz de paridade e os testes estão em [Testes.md](Testes.md).
 
 ## Planejamento (roadmap)
 
@@ -52,7 +56,8 @@ A ideia é reunir em um único script testes úteis e informações relevantes, 
 
 ## Bibliotecas e Ferramentas
 
-- Shell script (Bash).
+- Python 3.9+ e biblioteca padrão; `suporte.py` concentra a implementação principal.
+- `suporte.sh` inicia o Python; o Bash v0.2.8 permanece integralmente em `legacy/suporte-v0.2.8.sh`.
 - Dependências externas mínimas:
   - ip, ping
   - traceroute (ou tracepath)
