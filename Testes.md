@@ -27,7 +27,7 @@ git show v0.2.8:suporte.sh | cmp - legacy/suporte-v0.2.8.sh
 git diff --exit-code v0.2.8 -- tests/test_suporte.sh
 ```
 
-Resultado local em 09/09/2026: **48 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
+Resultado local em 09/09/2026: **49 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
 
 A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.0`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
 
@@ -69,7 +69,7 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `
 | EOF | Podia repetir menu indefinidamente | Encerra com código 0 | `test_redirected_eof_does_not_loop`, `test_cli_eof_interrupt_and_signal_restore` | Passou; correção intencional |
 | SIGINT/SIGTERM | Interrompido, código 130 | Igual; restaura handlers ao sair de cli | `test_real_signals`, `test_cli_eof_interrupt_and_signal_restore` | Passou |
 | Uso como biblioteca | source não inicia menu nem altera strict mode/traps | source mantém Bash antigo; import Python não executa nem altera sinais | Suíte Bash; `test_import_no_menu_or_signal_change` | Passou |
-| Inicialização | Bash executa diagnóstico diretamente | Launcher verifica python3 e executa suporte.py; suporta caminhos com espaços | `test_launcher_missing_python`, `test_launcher_from_other_directory_with_spaces` | Passou; mudança de linguagem |
+| Inicialização | Bash executa diagnóstico diretamente | Launcher verifica python3 e executa suporte.py; suporta caminhos com espaços e links simbólicos absolutos, relativos, encadeados e em diretórios, inclusive com source pelo PATH | `test_launcher_missing_python`, `test_launcher_from_other_directory_with_spaces`, `test_launcher_symlinks` | Passou; mudança de linguagem |
 | Argumentos externos | Quoting Bash; host começando com - ainda podia virar opção | Lista sem shell; rejeita host começando com - | `test_run_command_argument_boundaries`, `test_invalid_input_no_command` | Passou; proteção intencional |
 
 ### Diferenças intencionais e limites
@@ -83,10 +83,13 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `
 7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.0. Não há tradução das funções Bash para chamadas Python dentro do shell.
 8. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
 
+O teste `test_launcher_symlinks` reproduziu a falha do review do PR #3 antes da correção. Após resolver o caminho com `readlink -e`, todos os subcasos passaram, incluindo preservação de opções, traps e diretório do chamador ao usar `source`.
+
 ### Pesquisa que orientou a implementação
 
 A estratégia inicial era manter um arquivo Python, usar biblioteca padrão e preservar os comandos da v0.2.8. A consulta oficial confirmou esse caminho e identificou a diferença de zeros à esquerda de IPv4, tratada por normalização apenas na validação. A validação IPv6 não foi reimplementada manualmente.
 
+- [GNU Coreutils: readlink](https://www.gnu.org/software/coreutils/manual/html_node/readlink-invocation.html): resolução de links com `-e`, exigindo caminho existente.
 - [Python: ipaddress](https://docs.python.org/3/library/ipaddress.html): validação de endereços, IPv6 e regra de zeros à esquerda.
 - [Python: subprocess](https://docs.python.org/3/library/subprocess.html): execução com argumentos separados e códigos de retorno.
 - [Python: unittest.mock](https://docs.python.org/3/library/unittest.mock.html): isolamento de comandos externos e fluxos de instalação.

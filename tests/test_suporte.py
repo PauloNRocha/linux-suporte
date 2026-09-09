@@ -415,6 +415,50 @@ class BashParityTests(unittest.TestCase):
             self.assertIn("v0.3.0", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
+    def test_launcher_symlinks(self):
+        import os
+        import shutil
+        with tempfile.TemporaryDirectory(prefix="suporte links ") as temp:
+            base = Path(temp)
+            repo = base / "repo com espaços"
+            repo.mkdir()
+            (repo / "legacy").mkdir()
+            for name in ("suporte.sh", "suporte.py", "legacy/suporte-v0.2.8.sh"):
+                shutil.copyfile(ROOT / name, repo / name)
+            absolute = base / "absoluto"
+            absolute.symlink_to(repo / "suporte.sh")
+            relative = base / "relativo"
+            relative.symlink_to(Path("repo com espaços") / "suporte.sh")
+            chained = base / "encadeado"
+            chained.symlink_to("relativo")
+            directory = base / "diretorio"
+            directory.symlink_to(repo, target_is_directory=True)
+            for launcher in (absolute, relative, chained, directory / "suporte.sh"):
+                with self.subTest(launcher=launcher.name):
+                    result = subprocess.run(["bash", str(launcher)], input="q\n",
+                                            capture_output=True, text=True, cwd="/tmp",
+                                            start_new_session=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("v0.3.0", result.stdout)
+                    # Testa resolução pelo PATH e opções/traps do chamador.
+                    code = r'''set -euo pipefail
+                        trap ':' INT TERM
+                        before_options=$(set +o)
+                        before_traps=$(trap -p INT TERM)
+                        before_pwd=$PWD
+                        source "$1"
+                        [[ "$VERSION" == 0.2.8 ]]
+                        [[ "$(set +o)" == "$before_options" ]]
+                        [[ "$(trap -p INT TERM)" == "$before_traps" ]]
+                        [[ "$PWD" == "$before_pwd" ]]
+                        declare -F extrair_host >/dev/null
+                    '''
+                    result = subprocess.run(["bash", "-c", code, "_", launcher.name],
+                                            env=dict(os.environ, PATH=str(launcher.parent) + os.pathsep + os.environ["PATH"]),
+                                            capture_output=True, text=True, cwd="/tmp", timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, "")
+
     def test_real_controlling_tty_with_redirected_stdin(self):
         import os
         import pty

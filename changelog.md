@@ -20,6 +20,7 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 ### Corrigido
 
+- Launcher resolve o caminho real com `readlink -e` antes de localizar Python ou Bash legado, corrigindo execução e `source` através de links simbólicos (review do PR #3). Testes cobrem links absolutos, relativos, encadeados e em diretórios com espaços.
 - `::` agora atravessa também o parser de host; o Bash reconhecia o literal no validador, mas o descartava na extração por não conter alfanuméricos.
 - Hosts começando com `-` são recusados para impedir interpretação como opções por ping/traceroute/tracepath.
 - EOF encerra o menu; anteriormente podia causar repetição indefinida. A pausa usa a mesma política de TTY das demais perguntas.
@@ -27,7 +28,7 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 ### Testes
 
-- 48 testes Python, com subcasos de parser, IPv4/IPv6, protocolos, pacotes, instalação simulada, comandos, fallbacks, mensagens, menu, importação e subprocessos.
+- 49 testes Python, com subcasos de parser, IPv4/IPv6, protocolos, pacotes, instalação simulada, comandos, fallbacks, mensagens, menu, importação e subprocessos.
 - Comparação direta com Bash de parser, classificação IP e argumentos de Ping/Traceroute.
 - Regressão com TTY controlador real e stdin redirecionado; launcher testado em caminho com espaços, sem Python e com EOF; SIGINT/SIGTERM verificados em processos locais.
 - 36 verificações da suíte Bash original passaram. Matriz e limites da validação registrados em `Testes.md`.

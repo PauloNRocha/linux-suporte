@@ -22,6 +22,7 @@ Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstic
 ## Requisitos
 
 - Linux e Python 3.9 ou superior, sem bibliotecas de terceiros ou instalação via `pip`.
+- `readlink` com suporte a `-e` (Coreutils) para resolver links simbólicos no launcher.
 - Bash para o launcher `suporte.sh` e a referência antiga. O Python também pode ser executado diretamente.
 - Rede: `ip`, `ping` e, para rastreamento, `traceroute` ou `tracepath`.
 - Sistema: `free` e `df`; `lscpu` é opcional, com fallback para `/proc/cpuinfo`.
@@ -60,7 +61,7 @@ Ou execute o Python diretamente:
 python3 suporte.py
 ```
 
-O launcher informa um erro claro se `python3` estiver ausente. Instale o Python pelo gerenciador da sua distribuição, respeitando a política de administração do equipamento. Não há instalação automática do próprio interpretador.
+O launcher localiza os arquivos acompanhantes pelo caminho real, inclusive quando chamado por links simbólicos absolutos, relativos ou encadeados. O launcher informa um erro claro se `python3` estiver ausente. Instale o Python pelo gerenciador da sua distribuição, respeitando a política de administração do equipamento. Não há instalação automática do próprio interpretador.
 
 O menu mantém as opções `1` a `4`; `0`, `q` e `Q` encerram. Após um diagnóstico, pressione Enter para voltar. Ctrl+C ou SIGTERM encerram com código 130. O fim da entrada (EOF) encerra normalmente, sem repetir o menu indefinidamente.
 
