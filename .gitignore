@@ -1,1 +1,2 @@
-# (vazio por enquanto) — manter todos os arquivos versionados
+__pycache__/
+*.py[cod]

@@ -2,6 +2,37 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.3.0 - 2026-09-09
+
+### Alterado
+
+- Implementação principal migrada de Bash para Python 3.9+, em `suporte.py`, somente com biblioteca padrão e sem frameworks ou dependências via pip.
+- Mantidos menu, Ping, Traceroute, informações de sistema/rede, seleção de família, dependências opcionais, gerenciadores e fallbacks da v0.2.8.
+- Validação de IP usa `ipaddress`; uma normalização decimal dos octetos mantém a classificação de IPv4 com zeros à esquerda aceita pelo Bash, inclusive quando embutido em IPv6.
+- Comandos externos usam listas de argumentos com `subprocess.run`, sem shell.
+- `suporte.sh` passa a iniciar o Python, com erro claro quando `python3` está ausente. Ao ser carregado com `source`, continua oferecendo a biblioteca Bash v0.2.8.
+- README, contexto, créditos e roteiro de testes atualizados para a migração, sem implementar itens futuros do roadmap.
+
+### Preservado
+
+- Implementação Bash v0.2.8 integral em `legacy/suporte-v0.2.8.sh` e suíte Bash original sem alterações.
+- Instalação somente após confirmação, com sudo quando necessário; `pacman -S --noconfirm`, sem sincronização isolada de índices.
+
+### Corrigido
+
+- Launcher resolve o caminho real com `readlink -e` antes de localizar Python ou Bash legado, corrigindo execução e `source` através de links simbólicos (review do PR #3). Testes cobrem links absolutos, relativos, encadeados e em diretórios com espaços.
+- `::` agora atravessa também o parser de host; o Bash reconhecia o literal no validador, mas o descartava na extração por não conter alfanuméricos.
+- Hosts começando com `-` são recusados para impedir interpretação como opções por ping/traceroute/tracepath.
+- EOF encerra o menu; anteriormente podia causar repetição indefinida. A pausa usa a mesma política de TTY das demais perguntas.
+- Falhas de ferramentas de sistema/rede recebem avisos adicionais; limpeza de tela ocorre somente quando a saída é TTY.
+
+### Testes
+
+- 49 testes Python, com subcasos de parser, IPv4/IPv6, protocolos, pacotes, instalação simulada, comandos, fallbacks, mensagens, menu, importação e subprocessos.
+- Comparação direta com Bash de parser, classificação IP e argumentos de Ping/Traceroute.
+- Regressão com TTY controlador real e stdin redirecionado; launcher testado em caminho com espaços, sem Python e com EOF; SIGINT/SIGTERM verificados em processos locais.
+- 36 verificações da suíte Bash original passaram. Matriz e limites da validação registrados em `Testes.md`.
+
 ## v0.2.8 - 2026-09-04
 
 ### Corrigido

@@ -1,24 +1,110 @@
-# Checklist de Testes - Suporte Linux v0.2.8
+# Checklist de Testes - Suporte Linux v0.3.0
+
+Migração de linguagem baseada na tag `v0.2.8` (commit `ec22d4ec28ee99fe13a68763d648b0733b9785a2`). O Bash de referência está integralmente preservado em `legacy/suporte-v0.2.8.sh`. Esta matriz registra paridade automatizada; não certifica funcionamento em distribuições ou redes não testadas.
 
 ## 1. Testes automatizados
 
-Execute:
+Na raiz do repositório, com Python 3.9+ e Bash:
 
 ```bash
+python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
+python3 -m py_compile suporte.py tests/test_suporte.py
+bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
 ```
 
-O teste automatizado deve validar:
+Se ShellCheck estiver instalado, faça também:
 
-- versão interna do script;
-- extração de host em IPv4, domínio, URL e `host:porta`;
-- extração correta de IPv6 puro e `[IPv6]:porta`;
-- detecção estrutural de IPv4 e IPv6 literais;
-- IPv6 comprimido (`::`), IPv4 embutido e zone-id (`%interface`);
-- rejeição de IPv6 malformado, incluindo compressão duplicada, hexteto com mais de 4 dígitos e MAC address;
-- rejeição de IPv4 fora da faixa válida;
-- preservação de `errexit`, `nounset`, `pipefail` e traps ao usar `source suporte.sh`;
-- mapeamento de pacotes para `apt`/`apt-get`, `dnf`/`yum` e `pacman`.
+```bash
+shellcheck -x suporte.sh
+git diff --check
+```
+
+Verifique que a referência e os testes originais permanecem idênticos à tag:
+
+```bash
+git show v0.2.8:suporte.sh | cmp - legacy/suporte-v0.2.8.sh
+git diff --exit-code v0.2.8 -- tests/test_suporte.sh
+```
+
+Resultado local em 09/09/2026: **49 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
+
+A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.0`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
+
+Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
+
+### Matriz de paridade: v0.2.8 Bash versus v0.3.0 Python
+
+Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada local.
+
+| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.0 | Teste correspondente | Resultado |
+| --- | --- | --- | --- | --- |
+| Menu e saída | Opções 1–4; 0/q/Q saem | Mesmas opções e despacho | `test_menu_exit_and_dispatch` | Passou |
+| Falhas recuperáveis | Entrada/opção inválida e falhas retornam ao menu | Mesmo fluxo, sem traceback por falha externa | `test_menu_recovers_invalid_option_input_and_command_failure`, `test_os_errors_recover` | Passou |
+| Extração de host | Remove esquema, usuário, caminho, query, fragmento e espaços externos | Mesmo tratamento, incluindo esquemas além de HTTP | `test_host`, `test_parser_against_bash` | Passou |
+| Host/IPv4 com porta | Descarta porta numérica | Igual | `test_host`, `test_parser_against_bash` | Passou |
+| IPv6 puro e entre colchetes | Preserva IPv6 puro; retira colchetes e porta | Igual | `test_host`, `test_ping_calls` | Passou |
+| IPv4 literal | Quatro octetos decimais; valida faixa; aceita zeros à esquerda | Normaliza só para validação com `ipaddress`; mantém argumento original | `test_ipv4`, `test_ip_classification_against_bash` | Passou |
+| IPv6 válido | Comprimido, completo e loopback | `ipaddress.IPv6Address` | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
+| IPv6 inválido | Rejeita regressões estruturais conhecidas | Rejeita os mesmos casos obrigatórios | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
+| IPv4 embutido | Cauda IPv4 válida ocupa dois grupos | Validação delegada a `ipaddress` após normalização decimal | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
+| Zone-id | Único, não vazio, alfanumérico ou `_.-` | Mesma regra; repassado ao comando | `test_ipv6`, `test_auto_protocol`, `test_ping_calls` | Passou |
+| IPv6 `::` | Validador aceita, mas extração descartava | Aceito no parser e seleciona IPv6 | `test_unspecified_and_option_injection`, `test_ping_calls` | Passou; correção intencional |
+| Protocolo automático | Literal dispensa pergunta; inválido não é IPv6 automático | Igual | `test_auto_protocol`, `test_protocol_choices_default_retry_and_invalid_ipv6` | Passou |
+| Protocolo de hostname | 1/2/3; Enter=Ambos; opção inválida repete | Igual | `test_protocol_choices_default_retry_and_invalid_ipv6` | Passou |
+| Ping | `ping -4/-6 -c 4 HOST`; uma ou duas famílias | Mesmos argumentos e ordem | `test_ping_calls`, `test_diagnostic_arguments_against_bash` | Passou |
+| Traceroute | `traceroute -4/-6 HOST` | Mesmos argumentos e ordem | `test_trace_calls_and_precedence`, `test_diagnostic_arguments_against_bash` | Passou |
+| Fallback tracepath | Somente se traceroute estiver ausente | Igual; se ambos ausentes, oferece traceroute | `test_trace_calls_and_precedence`, `test_trace_absence_and_install` | Passou |
+| Sucesso parcial/total | Em Ambos, basta uma família ter sucesso; falha individual avisa | Igual, sem pular a segunda família | `test_partial_and_total_failures` | Passou |
+| Detecção de dependências | Verifica por função; recusa não encerra programa | Igual; revalida após instalação | `test_existing_dependency`, `test_ping_absent`, `test_network_missing_ip`, `test_authorized_installation_and_recheck` | Passou |
+| Gerenciadores e pacotes | apt-get > apt > dnf > yum > pacman; nomes por família | Mesma prioridade e mapeamento | `test_manager_priority`, `test_package_matrix` | Passou |
+| Instalação autorizada | s/sim; root ou sudo; install -y / pacman -S --noconfirm | Igual; sem shell ou atualização de índices | `test_install_commands_root_and_sudo`, `test_authorized_installation_and_recheck` | Passou com mocks |
+| Recusa/falha de instalação | Não instala sem confirmação; orienta se faltar sudo/gerenciador | Igual | `test_declined_installation`, `test_install_failure_no_sudo_no_manager`, `test_missing_no_manager_or_mapping` | Passou com mocks |
+| CPU | lscpu em inglês/português; fallback /proc/cpuinfo; mensagem se indisponível | Igual | `test_system_commands_and_cpu_languages`, `test_cpu_fallback_and_missing_tools`, `test_lscpu_failure_df_fallback_free_failure` | Passou |
+| RAM e disco | free -h; última linha df -h --total; fallback df -h | Igual; aviso adicional se free falhar | `test_system_commands_and_cpu_languages`, `test_lscpu_failure_df_fallback_free_failure` | Passou |
+| Endereços e gateways | ip por família; interface/endereço; primeiro gateway via; N/D se ausente | Igual; avisos adicionais de falha na listagem | `test_network_commands_addresses_gateways_dns`, `test_network_failures_and_resolv_conf_fallback` | Passou |
+| Servidores DNS configurados | resolvectl dns; resolv.conf somente se comando ausente | Igual; erro de resolvectl recebe aviso | `test_network_commands_addresses_gateways_dns`, `test_network_failures_and_resolv_conf_fallback`, `test_resolvectl_failure_preserves_bash_selection`, `test_no_dns_file` | Passou |
+| Mensagens/cores | OK/aviso/erro; erro em stderr; cores em TTY | Mesmo estilo; cor depende do stream de destino | `test_message_colors_only_tty`, `test_partial_and_total_failures` | Passou |
+| Entrada/TTY | Prefere /dev/tty quando stdin redirecionado e TTY disponível | Igual; pausa também segue essa política | `test_ask_stdin_without_tty_and_eof`, `test_real_controlling_tty_with_redirected_stdin` | Passou, incluindo pseudoterminal real |
+| EOF | Podia repetir menu indefinidamente | Encerra com código 0 | `test_redirected_eof_does_not_loop`, `test_cli_eof_interrupt_and_signal_restore` | Passou; correção intencional |
+| SIGINT/SIGTERM | Interrompido, código 130 | Igual; restaura handlers ao sair de cli | `test_real_signals`, `test_cli_eof_interrupt_and_signal_restore` | Passou |
+| Uso como biblioteca | source não inicia menu nem altera strict mode/traps | source mantém Bash antigo; import Python não executa nem altera sinais | Suíte Bash; `test_import_no_menu_or_signal_change` | Passou |
+| Inicialização | Bash executa diagnóstico diretamente | Launcher verifica python3 e executa suporte.py; suporta caminhos com espaços e links simbólicos absolutos, relativos, encadeados e em diretórios, inclusive com source pelo PATH | `test_launcher_missing_python`, `test_launcher_from_other_directory_with_spaces`, `test_launcher_symlinks` | Passou; mudança de linguagem |
+| Argumentos externos | Quoting Bash; host começando com - ainda podia virar opção | Lista sem shell; rejeita host começando com - | `test_run_command_argument_boundaries`, `test_invalid_input_no_command` | Passou; proteção intencional |
+
+### Diferenças intencionais e limites
+
+1. `::` deixa de ser descartado pelo parser; a classificação IPv6 da referência já o aceitava. Isso corrige a inconsistência necessária para atender à migração.
+2. Hosts iniciados por `-` são rejeitados. `shell=False` impede interpretação de metacaracteres pelo shell, mas sozinho não impede injeção de opções no binário externo.
+3. EOF encerra com código 0. A pausa usa o mesmo `ask` que as demais perguntas, evitando consumo inesperado do stdin quando há TTY controlador. Ctrl+C e SIGTERM continuam com código 130.
+4. A limpeza de tela ocorre somente em TTY. Cores seguem o stream correspondente (stdout/stderr). Avisos adicionais cobrem falhas de `free`, listagem de endereços e `resolvectl`.
+5. Instalação requer o mesmo consentimento e mantém os mesmos comandos. Não foram executadas instalações reais. Os comandos são encontrados pelo PATH do ambiente, como no Bash; execute o checkout e use PATH de confiança, especialmente se autorizar sudo.
+6. A validação estrutural é delegada a `ipaddress`; formas malformadas eventualmente toleradas pelo parser manual não são uma sintaxe de IP suportada. Os casos obrigatórios e a compatibilidade decimal de zeros à esquerda estão testados. O argumento original é mantido e a interpretação final depende dos binários externos.
+7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.0. Não há tradução das funções Bash para chamadas Python dentro do shell.
+8. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
+
+O teste `test_launcher_symlinks` reproduziu a falha do review do PR #3 antes da correção. Após resolver o caminho com `readlink -e`, todos os subcasos passaram, incluindo preservação de opções, traps e diretório do chamador ao usar `source`.
+
+### Pesquisa que orientou a implementação
+
+A estratégia inicial era manter um arquivo Python, usar biblioteca padrão e preservar os comandos da v0.2.8. A consulta oficial confirmou esse caminho e identificou a diferença de zeros à esquerda de IPv4, tratada por normalização apenas na validação. A validação IPv6 não foi reimplementada manualmente.
+
+- [GNU Coreutils: readlink](https://www.gnu.org/software/coreutils/manual/html_node/readlink-invocation.html): resolução de links com `-e`, exigindo caminho existente.
+- [Python: ipaddress](https://docs.python.org/3/library/ipaddress.html): validação de endereços, IPv6 e regra de zeros à esquerda.
+- [Python: subprocess](https://docs.python.org/3/library/subprocess.html): execução com argumentos separados e códigos de retorno.
+- [Python: unittest.mock](https://docs.python.org/3/library/unittest.mock.html): isolamento de comandos externos e fluxos de instalação.
+
+### Validação manual relatada pelo usuário
+
+Após a implementação, o usuário executou a suíte automatizada e o roteiro manual no Ubuntu e informou que os testes passaram. Foram apresentados resultados de Ping, Traceroute, informações do sistema, rede e interrupção por Ctrl+C. Esta evidência é um relato do usuário, não uma execução adicional feita pelo agente. A versão exata do Ubuntu não foi informada.
+
+- Ping externo respondeu por IPv4; a tentativa IPv6 do hostname apresentado falhou, com aviso e retorno ao menu.
+- Traceroute executou por IPv4 até o limite de saltos; isso não comprova chegada ao destino. A tentativa IPv6 falhou e foi sinalizada. A mensagem final segue o código de retorno do comando, conforme a referência Bash.
+- Memória, disco, interfaces e gateway foram comparados pelo usuário com comandos nativos. A pequena variação de memória entre execuções é esperada.
+- Ctrl+C exibiu a mensagem de interrupção. Embora o usuário tenha digitado `echo$?` sem espaço, a expansão para `echo130` evidencia o código 130 anterior.
+- Uma entrada curta como `q` foi tratada como hostname, conforme o Bash; não representa cancelamento fora do menu. Orientação adicional para nomes curtos e mensagens de sucesso parcial ficam para uma etapa posterior.
+
+Não foram armazenados endereços, nomes de interfaces ou especificações da máquina do usuário. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; instalação de pacotes permanece testada por mocks. Os itens abaixo continuam como roteiro reproduzível, sem implicar validação em distribuições não executadas. Não remova dependências nem altere o sistema de produção apenas para testar.
 
 ## 2. Usabilidade
 
@@ -82,9 +168,12 @@ Validar instalação automática em ambiente descartável ou VM, nunca em equipa
 
 - Ctrl+C encerra de forma controlada com código 130 durante a execução normal.
 - Entrada contendo sequências de escape/setas não derruba o programa.
+- EOF encerra normalmente, sem loop.
+- SIGTERM encerra com código 130, assim como SIGINT.
+- Hosts iniciados por `-` são rejeitados antes de chamar o diagnóstico.
 - Execução com STDIN redirecionado funciona mesmo sem `/dev/tty` utilizável.
-- Funções podem retornar erro sem que o menu principal seja encerrado por `set -e`.
-- O arquivo pode ser carregado com `source suporte.sh` sem iniciar o menu automaticamente.
+- Falhas dos comandos externos retornam ao menu sem traceback. A compatibilidade Bash permanece coberta pela suíte original.
+- `source suporte.sh` carrega a biblioteca Bash v0.2.8 sem iniciar o menu; `import suporte` carrega o Python sem executar diagnósticos.
 - Ao ser carregado com `source`, o script não altera strict mode nem traps do shell chamador.
 
 ## Casos de regressão IPv6 obrigatórios
