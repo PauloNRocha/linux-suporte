@@ -7,7 +7,7 @@ Contribuições são bem-vindas. O objetivo deste projeto é continuar simples, 
 - Consulte o [ROADMAP.md](ROADMAP.md) para entender a direção do projeto.
 - Para detalhes de arquitetura, veja [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 - Para validação e paridade, consulte [docs/TESTES.md](docs/TESTES.md).
-- Para vulnerabilidades, siga [SECURITY.md](SECURITY.md) em vez de abrir uma issue pública com detalhes sensíveis.
+- Se estiver usando um agente de IA, leia também [AGENTS.md](AGENTS.md).
 
 ## Fluxo de desenvolvimento
 
