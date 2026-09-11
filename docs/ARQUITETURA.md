@@ -95,9 +95,29 @@ O objetivo é que cada diagnóstico possua uma única implementação reutilizá
 
 Fluxos guiados devem ser construídos sobre os mesmos diagnósticos individuais. Eles podem coordenar múltiplos testes e apresentar próximos passos, mas não devem esconder resultados importantes nem criar uma segunda implementação das mesmas verificações.
 
+A correlação inicial deve ser determinística e baseada em evidências observáveis. Para as mesmas entradas e resultados de testes, o motor deve produzir a mesma conclusão.
+
+Exemplo conceitual:
+
+```text
+gateway responde + IP externo responde + DNS falha
+→ conectividade IP disponível; investigar resolução de nomes
+```
+
+Essa abordagem permite testar regras de diagnóstico de forma isolada, operar offline e explicar ao usuário quais evidências levaram à indicação apresentada.
+
+IA/LLM não deve ser requisito para o funcionamento do diagnóstico. Qualquer uso futuro desse tipo de recurso deve ser opcional e passar por decisão arquitetural explícita.
+
 ## Relatórios
 
 A geração de relatórios deve consumir resultados estruturados dos diagnósticos em vez de capturar texto da interface. Isso permite manter saída de terminal, relatórios e futuras interfaces consistentes.
+
+Devem ser previstos pelo menos dois níveis de apresentação:
+
+- resumo interpretável, com estado dos testes e possíveis próximos passos;
+- detalhes técnicos, preservando os dados necessários para investigação.
+
+Quando houver exportação compartilhável, deve ser possível sanitizar dados que não sejam necessários ao diagnóstico.
 
 ## Interface gráfica
 
@@ -116,4 +136,5 @@ Antes de introduzir qualquer um dos itens abaixo, deve haver discussão técnica
 - remoção da CLI;
 - alteração do comportamento de instalação de pacotes;
 - telemetria ou comunicação remota automática;
+- IA/LLM como dependência ou motor obrigatório de diagnóstico;
 - execução automática de correções que modifiquem o sistema.
