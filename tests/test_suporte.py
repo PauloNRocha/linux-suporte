@@ -391,7 +391,10 @@ class BashParityTests(unittest.TestCase):
                     # O menu confirma que cli já registrou seus handlers.
                     self.assertIn("===", proc.stdout.readline())
                     proc.send_signal(sig)
-                    stdout, stderr = proc.communicate(timeout=5)
+                    # Aguarda a saída antes de fechar o stdin: communicate() logo após
+                    # send_signal() podia entregar EOF antes do handler do sinal rodar.
+                    proc.wait(timeout=5)
+                    stdout, stderr = proc.communicate()
                     self.assertEqual(proc.returncode, 130, stderr)
                     self.assertIn("Interrompido", stdout)
                 finally:
