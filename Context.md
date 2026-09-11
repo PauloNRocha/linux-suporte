@@ -40,12 +40,25 @@ A migração de Bash para Python preserva as funcionalidades da v0.2.8. O roadma
 - Integração com logs e coleta de erros frequentes.
 - Automação de correções simples (ex.: renovar DHCP, reiniciar rede).
 - Melhorias na interface interativa com navegação por menus.
+- Interface gráfica opcional em PySide6, reutilizando o mesmo núcleo Python e preservando a CLI para terminal, SSH e ambientes sem interface gráfica.
 
 ## Como contribuir
 
 - Manter o código simples e bem comentado.
 - Garantir compatibilidade com múltiplas distros.
 - Sugerir melhorias com valor real para o dia a dia.
+- Trabalhar em branch própria e abrir Pull Request para a `main`; evitar desenvolvimento direto na branch estável.
+- Antes do merge, aguardar os checks automáticos, tratar os comentários de review e manter as conversas relevantes resolvidas.
+
+## Integração contínua
+
+O GitHub Actions executa automaticamente em Pull Requests para `main` e em pushes na `main`:
+
+- Python 3.11 e Python 3.14: `py_compile` e suíte `unittest`;
+- sintaxe e regressão Bash;
+- ShellCheck do launcher.
+
+O CI existe para detectar regressões antes do merge e complementa a validação manual. A matriz de duas versões de Python é intencionalmente enxuta e não redefine sozinha o requisito mínimo documentado da aplicação.
 
 ## Padrões de codificação
 
@@ -53,6 +66,7 @@ A migração de Bash para Python preserva as funcionalidades da v0.2.8. O roadma
 - Evitar dependências externas desnecessárias.
 - Seguir boas práticas de compatibilidade entre distribuições.
 - Mensagens claras e consistentes no output.
+- Lógica de diagnóstico deve permanecer desacoplada das interfaces para permitir reutilização futura pela CLI e por uma GUI.
 
 ## Bibliotecas e Ferramentas
 
@@ -65,7 +79,7 @@ A migração de Bash para Python preserva as funcionalidades da v0.2.8. O roadma
 
 ## Diretrizes de interface do usuário
 
-- Interface baseada em menus no terminal.
+- A CLI continua sendo uma interface de primeira classe, adequada a terminal, SSH e servidores sem ambiente gráfico.
 - Saídas limpas, sem poluição visual.
 - Destaques visuais (sucesso/erro/alerta) para facilitar leitura.
-- Compatibilidade com terminais padrão (sem exigir recursos gráficos).
+- Uma futura GUI deve ser opcional e consumir o mesmo núcleo de diagnóstico, sem duplicar a lógica da aplicação.
