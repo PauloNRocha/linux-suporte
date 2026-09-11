@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.14"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Exibir versão
+        run: python --version
+
+      - name: Compilar arquivos Python
+        run: python -m py_compile suporte.py tests/test_suporte.py
+
+      - name: Executar testes Python
+        run: python -m unittest discover -s tests -v
+
+  bash-tests:
+    name: Bash e ShellCheck
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validar sintaxe Bash
+        run: bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
+
+      - name: Executar regressão Bash
+        run: bash tests/test_suporte.sh
+
+      - name: Instalar ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Executar ShellCheck
+        run: shellcheck -x suporte.sh
