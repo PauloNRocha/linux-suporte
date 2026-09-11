@@ -385,22 +385,23 @@ class BashParityTests(unittest.TestCase):
             self.assertEqual([line for line in bash.stdout.splitlines() if line.startswith("ARGV ")], expected)
 
     def test_real_signals(self):
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            with subprocess.Popen([sys.executable, str(ROOT / "suporte.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True) as proc:
-                try:
-                    # O menu confirma que cli já registrou seus handlers.
-                    self.assertIn("===", proc.stdout.readline())
-                    proc.send_signal(sig)
-                    # Aguarda a saída antes de fechar o stdin: communicate() logo após
-                    # send_signal() podia entregar EOF antes do handler do sinal rodar.
-                    proc.wait(timeout=5)
-                    stdout, stderr = proc.communicate()
-                    self.assertEqual(proc.returncode, 130, stderr)
-                    self.assertIn("Interrompido", stdout)
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-                        proc.communicate()
+        code = (
+            "import os, signal, sys, suporte; "
+            "sig = getattr(signal, sys.argv[1]); "
+            "suporte.main = lambda: os.kill(os.getpid(), sig); "
+            "raise SystemExit(suporte.cli())"
+        )
+        for sig_name in ("SIGINT", "SIGTERM"):
+            result = subprocess.run(
+                [sys.executable, "-c", code, sig_name],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 130, result.stderr)
+            self.assertIn("Interrompido", result.stdout)
 
     def test_launcher_missing_python(self):
         with tempfile.TemporaryDirectory() as temp:

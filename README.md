@@ -90,7 +90,19 @@ bash tests/test_suporte.sh
 
 Os testes Python usam `unittest`/`unittest.mock`, com comandos de diagnóstico e instalações simulados. Também comparam entradas e argumentos de comandos diretamente com o Bash preservado e verificam launcher, sinais e TTY com processos locais, sem conexão de rede.
 
-Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os testes passaram localmente com Python 3.12.3. O usuário também relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
+O repositório também usa GitHub Actions. Todo Pull Request direcionado à `main` e todo push na `main` executam automaticamente:
+
+- Python 3.11 e Python 3.14: compilação com `py_compile` e suíte `unittest`;
+- Bash: validação de sintaxe e suíte de regressão preservada;
+- ShellCheck no launcher `suporte.sh`.
+
+A matriz do CI é deliberadamente pequena: valida uma versão-base conservadora e a versão estável mais recente usada no fluxo do projeto. Ela complementa os testes locais e não altera, por si só, o requisito declarado de Python 3.9+.
+
+Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os testes passaram localmente com Python 3.12.3. O CI também valida automaticamente Python 3.11, Python 3.14, Bash e ShellCheck. O usuário relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
+
+## Fluxo de contribuição
+
+Para manter a `main` estável, alterações devem ser feitas em branches próprias e integradas por Pull Request. Antes do merge, aguarde os checks do CI, trate comentários de review e mantenha as conversas relevantes resolvidas. Evite desenvolvimento direto na `main`.
 
 ## Limites preservados e ajustes pontuais
 
