@@ -104,11 +104,10 @@ Veja a [matriz de paridade e o roteiro de validação manual](docs/TESTES.md). O
 
 - [ROADMAP.md](ROADMAP.md) — direção planejada e próximos marcos.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de desenvolvimento, testes e Pull Requests.
-- [SECURITY.md](SECURITY.md) — política para reporte responsável de vulnerabilidades.
+- [AGENTS.md](AGENTS.md) — instruções para agentes de IA que trabalhem no repositório.
 - [docs/ARQUITETURA.md](docs/ARQUITETURA.md) — arquitetura atual e direção técnica.
 - [docs/TESTES.md](docs/TESTES.md) — matriz de paridade e roteiro de validação.
 - [CHANGELOG.md](CHANGELOG.md) — histórico de mudanças por versão.
-- [Context.md](Context.md) — contexto resumido, princípios e limites do projeto.
 
 ## Fluxo de contribuição
 
