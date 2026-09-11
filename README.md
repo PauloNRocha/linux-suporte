@@ -98,11 +98,23 @@ O repositório também usa GitHub Actions. Todo Pull Request direcionado à `mai
 
 A matriz do CI é deliberadamente pequena: valida uma versão-base conservadora e a versão estável mais recente usada no fluxo do projeto. Ela complementa os testes locais e não altera, por si só, o requisito declarado de Python 3.9+.
 
-Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os testes passaram localmente com Python 3.12.3. O CI também valida automaticamente Python 3.11, Python 3.14, Bash e ShellCheck. O usuário relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
+Veja a [matriz de paridade e o roteiro de validação manual](docs/TESTES.md). Os testes passaram localmente com Python 3.12.3. O CI também valida automaticamente Python 3.11, Python 3.14, Bash e ShellCheck. O usuário relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
+
+## Documentação do projeto
+
+- [ROADMAP.md](ROADMAP.md) — direção planejada e próximos marcos.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de desenvolvimento, testes e Pull Requests.
+- [SECURITY.md](SECURITY.md) — política para reporte responsável de vulnerabilidades.
+- [docs/ARQUITETURA.md](docs/ARQUITETURA.md) — arquitetura atual e direção técnica.
+- [docs/TESTES.md](docs/TESTES.md) — matriz de paridade e roteiro de validação.
+- [CHANGELOG.md](CHANGELOG.md) — histórico de mudanças por versão.
+- [Context.md](Context.md) — contexto resumido, princípios e limites do projeto.
 
 ## Fluxo de contribuição
 
 Para manter a `main` estável, alterações devem ser feitas em branches próprias e integradas por Pull Request. Antes do merge, aguarde os checks do CI, trate comentários de review e mantenha as conversas relevantes resolvidas. Evite desenvolvimento direto na `main`.
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
 
 ## Limites preservados e ajustes pontuais
 
@@ -110,7 +122,7 @@ Para manter a `main` estável, alterações devem ser feitas em branches própri
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
 - A classificação mantém octetos IPv4 decimais com zeros à esquerda, aceitos pelo Bash. O argumento original é preservado; prefira endereços sem zeros à esquerda para evitar diferenças de interpretação pelos binários do sistema.
-- O parser agora aceita `::` de ponta a ponta e rejeita hosts iniciados por `-`, evitando que virem opções de comandos. As diferenças estão detalhadas em `Testes.md`.
+- O parser agora aceita `::` de ponta a ponta e rejeita hosts iniciados por `-`, evitando que virem opções de comandos. As diferenças estão detalhadas em [docs/TESTES.md](docs/TESTES.md).
 
 ## Créditos
 
