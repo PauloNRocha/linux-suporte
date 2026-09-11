@@ -54,36 +54,12 @@ O projeto prefere **Squash and merge** para manter o histórico da `main` compac
 
 ## Versionamento
 
-Não altere versão, crie release ou registre uma nova versão no changelog apenas por mudanças em:
-
-- documentação;
-- CI;
-- organização de arquivos;
-- testes que não alterem o comportamento entregue pela aplicação.
+Não altere versão, crie release ou registre uma nova versão no changelog apenas por mudanças em documentação, CI, organização de arquivos ou testes que não alterem o comportamento entregue pela aplicação.
 
 Mudanças funcionais, de requisitos ou de compatibilidade devem ser avaliadas para versionamento e registro em `CHANGELOG.md`.
 
-## Compatibilidade legada
+## Compatibilidade e testes
 
-`legacy/suporte-v0.2.8.sh` é um artefato histórico usado como referência de compatibilidade.
+Arquivos preservados em `legacy/` devem ser tratados como artefatos históricos de compatibilidade e não modificados silenciosamente.
 
-Não o modifique silenciosamente.
-
-## Testes
-
-Antes de considerar uma mudança de código concluída, execute as validações relevantes:
-
-```bash
-python3 -m py_compile suporte.py tests/test_suporte.py
-python3 -m unittest discover -s tests -v
-bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
-bash tests/test_suporte.sh
-```
-
-Quando disponível:
-
-```bash
-shellcheck -x suporte.sh
-```
-
-A documentação detalhada de validação está em [docs/TESTES.md](docs/TESTES.md).
+Antes de considerar uma mudança de código concluída, execute as validações descritas em [CONTRIBUTING.md](CONTRIBUTING.md) e [docs/TESTES.md](docs/TESTES.md).
