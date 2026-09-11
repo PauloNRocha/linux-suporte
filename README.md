@@ -100,6 +100,9 @@ Veja a [matriz de paridade e o roteiro de validação manual](Testes.md). Os tes
 - A classificação mantém octetos IPv4 decimais com zeros à esquerda, aceitos pelo Bash. O argumento original é preservado; prefira endereços sem zeros à esquerda para evitar diferenças de interpretação pelos binários do sistema.
 - O parser agora aceita `::` de ponta a ponta e rejeita hosts iniciados por `-`, evitando que virem opções de comandos. As diferenças estão detalhadas em `Testes.md`.
 
+## Gerar o executavél:
+    ./build.sh
+
 ## Créditos
 
 - Autor: Paulo Rocha.

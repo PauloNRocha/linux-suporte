@@ -1,0 +1,7 @@
+altgraph
+customtkinter
+darkdetect
+packaging
+pyinstaller
+pyinstaller-hooks-contrib
+setuptools
