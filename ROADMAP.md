@@ -2,6 +2,14 @@
 
 Este documento registra a direção planejada do projeto. Prioridades e marcos podem mudar conforme testes, feedback e necessidades reais de uso.
 
+## Visão do produto
+
+O objetivo do projeto não é apenas reunir comandos Linux em um menu.
+
+A direção desejada é transformar sintomas relatados pelo usuário em diagnósticos reproduzíveis e compreensíveis, mantendo os dados técnicos disponíveis para quem precisar aprofundar a análise.
+
+Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramenta deve evoluir para conduzir verificações, correlacionar resultados e indicar próximos passos com base em evidências.
+
 ## Princípios do roadmap
 
 - Manter a ferramenta simples e útil para suporte técnico.
@@ -10,6 +18,7 @@ Este documento registra a direção planejada do projeto. Prioridades e marcos p
 - Manter a lógica de diagnóstico desacoplada das interfaces.
 - Evitar dependências externas quando não trouxerem benefício claro.
 - Evoluir com testes automatizados antes de ampliar escopo.
+- Preferir regras determinísticas e testáveis para correlação de resultados.
 
 ## Estado atual — v0.3.0
 
@@ -43,7 +52,10 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 - Criar fluxos guiados orientados ao problema relatado, e não apenas ao comando técnico.
 - Correlacionar resultados básicos para sugerir próximos passos sem esconder os dados coletados.
+- Criar um diagnóstico completo somente de leitura para coletar estado de sistema, rede e conectividade.
+- Permitir alternar entre resumo fácil de interpretar e detalhes técnicos completos.
 - Exportar relatório de diagnóstico em formato texto e avaliar HTML posteriormente.
+- Avaliar um modo de relatório compartilhável com sanitização de dados que não sejam necessários ao diagnóstico.
 - Manter os relatórios claros, reproduzíveis e adequados para anexar a chamados.
 - Criar o manual de utilização quando os fluxos principais estiverem estáveis.
 
