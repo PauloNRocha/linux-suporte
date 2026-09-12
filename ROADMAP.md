@@ -50,10 +50,12 @@ Exemplo para DNS:
 1. identificar o resolver configurado na máquina;
 2. testar a resolução pelo sistema;
 3. consultar diretamente o resolver configurado;
-4. comparar o resultado com resolvers externos de referência;
+4. oferecer, com consentimento explícito do usuário, comparação com resolvers externos de referência;
 5. verificar registros relevantes, tempos de resposta e códigos de erro;
 6. diferenciar falhas de conectividade, timeout, `NXDOMAIN`, `SERVFAIL` e divergências de resposta;
 7. oferecer verificações avançadas quando fizer sentido, como TCP/53, NS, SOA, DNSSEC e rastreamento da delegação.
+
+Nenhum hostname deve ser enviado automaticamente a resolvers de terceiros durante diagnósticos automáticos. A comparação externa deve ser opcional e informar que o nome consultado será enviado a servidores DNS externos.
 
 Diferenças entre o resolver local e resolvers externos não devem ser classificadas automaticamente como erro. A análise deve considerar cenários legítimos como split-horizon, zonas internas, RPZ, filtros e respostas dependentes de localização ou CDN.
 
