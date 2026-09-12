@@ -19,6 +19,67 @@ Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramen
 - Evitar dependências externas quando não trouxerem benefício claro.
 - Evoluir com testes automatizados antes de ampliar escopo.
 - Preferir regras determinísticas e testáveis para correlação de resultados.
+- Preservar testes individuais mesmo quando existirem fluxos automatizados mais completos.
+- Permitir aprofundar uma categoria sem obrigar o usuário a executar um diagnóstico completo.
+
+## Modelo de uso em camadas
+
+A evolução do projeto deve atender tanto quem deseja executar um teste pontual quanto quem precisa de uma investigação conduzida automaticamente.
+
+As funcionalidades devem ser organizadas em quatro camadas complementares:
+
+### 1. Testes individuais
+
+Execuções rápidas e diretas para uma única necessidade técnica, como:
+
+- Ping;
+- Traceroute/MTR;
+- resolução DNS;
+- HTTP/HTTPS;
+- conectividade em porta TCP;
+- informações de rota, rede e sistema.
+
+Esses testes devem permanecer acessíveis de forma independente, inclusive para usuários experientes que já sabem exatamente o que querem verificar.
+
+### 2. Diagnósticos aprofundados por categoria
+
+Quando um teste simples falhar, apresentar comportamento inesperado ou o usuário solicitar mais detalhes, a ferramenta poderá oferecer uma investigação mais profunda daquela categoria.
+
+Exemplo para DNS:
+
+1. identificar o resolver configurado na máquina;
+2. testar a resolução pelo sistema;
+3. consultar diretamente o resolver configurado;
+4. oferecer, com consentimento explícito do usuário, comparação com resolvers externos de referência;
+5. verificar registros relevantes, tempos de resposta e códigos de erro;
+6. diferenciar falhas de conectividade, timeout, `NXDOMAIN`, `SERVFAIL` e divergências de resposta;
+7. oferecer verificações avançadas quando fizer sentido, como TCP/53, NS, SOA, DNSSEC e rastreamento da delegação.
+
+Nenhum hostname deve ser enviado automaticamente a resolvers de terceiros durante diagnósticos automáticos. A comparação externa deve ser opcional e informar que o nome consultado será enviado a servidores DNS externos.
+
+Diferenças entre o resolver local e resolvers externos não devem ser classificadas automaticamente como erro. A análise deve considerar cenários legítimos como split-horizon, zonas internas, RPZ, filtros e respostas dependentes de localização ou CDN.
+
+O mesmo princípio deve valer para outras categorias, como rede, HTTP/HTTPS, portas e sistema.
+
+### 3. Diagnóstico guiado por sintoma
+
+Fluxos orientados ao problema relatado pelo usuário, por exemplo:
+
+- sem acesso à Internet;
+- site ou serviço não abre;
+- rede lenta ou instável;
+- problema de DNS;
+- serviço ou porta não responde;
+- sistema lento;
+- disco cheio.
+
+O fluxo deve escolher e coordenar os testes necessários sem exigir que o usuário saiba previamente qual comando executar.
+
+### 4. Diagnóstico completo
+
+Executar uma bateria geral somente de leitura envolvendo sistema, rede, conectividade, DNS e serviços, correlacionar os resultados e produzir um resumo interpretável acompanhado das evidências técnicas.
+
+O diagnóstico completo deve ser útil também para usuários experientes: seu valor não é substituir comandos individuais, mas economizar a execução manual de várias verificações e entregar uma visão consolidada e reproduzível do estado do sistema.
 
 ## Estado atual — v0.3.0
 
@@ -39,20 +100,23 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - Melhorar documentação técnica e de contribuição.
 - Refinar mensagens e saídas sem ampliar desnecessariamente o escopo.
 - Preparar a separação interna entre lógica de diagnóstico e interfaces.
+- Preparar resultados estruturados que possam ser reutilizados por testes individuais, diagnósticos aprofundados, fluxos guiados, relatórios e futuras interfaces.
 
 ## v0.4.0 — diagnósticos adicionais
 
-- Teste de resolução DNS.
-- Teste HTTP/HTTPS.
-- Verificação de conectividade em portas TCP.
-- Melhorias na coleta e apresentação de informações de rede.
-- Manter todos os novos diagnósticos utilizáveis pela CLI.
+- Implementar teste individual de resolução DNS.
+- Implementar teste individual HTTP/HTTPS.
+- Implementar verificação individual de conectividade em portas TCP.
+- Melhorar a coleta e apresentação de informações de rede.
+- Iniciar diagnósticos aprofundados por categoria, começando pelos componentes mais maduros.
+- Manter todos os novos diagnósticos utilizáveis pela CLI e reutilizáveis por fluxos automatizados posteriores.
 
 ## v0.5.0 — diagnóstico guiado e relatórios
 
 - Criar fluxos guiados orientados ao problema relatado, e não apenas ao comando técnico.
+- Permitir que resultados simples ofereçam aprofundamento opcional da categoria quando houver falha, divergência ou solicitação do usuário.
 - Correlacionar resultados básicos para sugerir próximos passos sem esconder os dados coletados.
-- Criar um diagnóstico completo somente de leitura para coletar estado de sistema, rede e conectividade.
+- Criar um diagnóstico completo somente de leitura para coletar estado de sistema, rede, conectividade, DNS e serviços.
 - Permitir alternar entre resumo fácil de interpretar e detalhes técnicos completos.
 - Exportar relatório de diagnóstico em formato texto e avaliar HTML posteriormente.
 - Avaliar um modo de relatório compartilhável com sanitização de dados que não sejam necessários ao diagnóstico.
