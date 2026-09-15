@@ -103,6 +103,16 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - Continuar separando progressivamente a lógica de diagnóstico das interfaces.
 - Expandir o modelo de resultados estruturados para outros diagnósticos, reutilizando a base já aplicada ao Ping.
 
+## v0.3.3 — primeira etapa da apresentação da CLI (planejada)
+
+- Adotar a organização visual definida em [Evolução visual da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli): cabeçalho compacto, seções, parâmetros visíveis e atalhos contextuais, inspirados no protótipo de terminal.
+- Preservar navegação por números e Enter, saída técnica, fluxo de diagnóstico e funcionamento por SSH ou sem interface gráfica.
+- Adaptar a apresentação a terminais estreitos e manter saída simples quando cores ou molduras não forem adequadas.
+- Tornar mensagens e marcadores coerentes com a evidência, distinguindo execução concluída de destino alcançado e informação coletada de funcionamento testado.
+- Não incluir novos diagnósticos, navegação por setas ou resumo com métricas ainda não estruturadas nesta etapa.
+
+Este é o alvo inicial de implementação, sujeito à validação e à priorização do núcleo. Registrar o plano não altera a versão atual nem representa entrega concluída.
+
 ## v0.4.0 — diagnósticos adicionais
 
 - Implementar teste individual de resolução DNS.
@@ -111,6 +121,14 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - Melhorar a coleta e apresentação de informações de rede.
 - Iniciar diagnósticos aprofundados por categoria, começando pelos componentes mais maduros.
 - Manter todos os novos diagnósticos utilizáveis pela CLI e reutilizáveis por fluxos automatizados posteriores.
+
+### Segunda etapa da CLI: resumo baseado em evidências
+
+- Estruturar no núcleo as métricas de Ping necessárias ao resumo, como pacotes, perda e RTT, com testes antes da apresentação.
+- Acrescentar resumo por família ao lado da saída técnica ou abaixo dela, conforme a largura disponível, consumindo exclusivamente as evidências do núcleo.
+- Aplicar os limites de interpretação definidos na [arquitetura da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli), sem indicadores de saúde não comprovados ou limites arbitrários de latência.
+
+O alvo é a v0.4.0, condicionado à maturidade e à cobertura das métricas no núcleo. Não antecipar o painel com interpretação de comandos dentro da interface apenas para cumprir o marco visual.
 
 ## v0.5.0 — diagnóstico guiado e relatórios
 
@@ -135,6 +153,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 Itens abaixo ainda não possuem marco definido:
 
+- avaliação de interação avançada no terminal, como setas, campos editáveis e seletores visuais, preservando a CLI simples;
 - análise assistida de logs;
 - coleta orientada para abertura de chamados;
 - histórico local opcional de diagnósticos;

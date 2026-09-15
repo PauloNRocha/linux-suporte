@@ -185,6 +185,40 @@ Devem ser previstos pelo menos dois níveis de apresentação:
 
 Quando houver exportação compartilhável, deve ser possível sanitizar dados que não sejam necessários ao diagnóstico.
 
+## Evolução visual da CLI
+
+Decisão de direção registrada em 15/09/2026: adotar como referência visual o protótipo de terminal apresentado pelo mantenedor, com evolução incremental. Esta seção descreve trabalho planejado; a v0.3.2 ainda utiliza o menu e a apresentação atuais.
+
+A referência organiza a tela em cabeçalho com nome e versão, menu numerado com destaque, parâmetros do teste, saída técnica, resumo e rodapé de atalhos. É uma orientação de hierarquia e legibilidade; não exige reproduzir exatamente a arte, as dimensões, os textos ou os recursos ilustrados no protótipo.
+
+### Primeira etapa: apresentação sem mudar a interação
+
+- Cabeçalho compacto, seções identificáveis e cores discretas.
+- Preservar números e Enter para navegação, saída técnica e retorno ao menu.
+- Indicar atalhos de acordo com o contexto; não transformar silenciosamente `q` em cancelamento no campo de host.
+- Adaptar a organização à largura do terminal: blocos empilhados em janelas estreitas; painéis lado a lado somente quando houver espaço.
+- Manter uma saída simples e legível sem cores ou caracteres de moldura quando o ambiente não os suportar, incluindo saída redirecionada.
+- Validar terminal local, SSH, janelas estreitas e interrupção sem exigir ambiente gráfico.
+
+### Segunda etapa: resumo alimentado pelo núcleo
+
+O resumo deve consumir evidências estruturadas produzidas pelo mesmo núcleo usado pela CLI e por futuros relatórios ou interfaces. Quantidade de pacotes, perda e RTT do Ping ainda precisam ser extraídos e testados no núcleo antes de aparecerem em um painel resumido. A interface não deve interpretar a saída bruta dos comandos para criar uma segunda lógica de diagnóstico.
+
+A apresentação deve respeitar os limites de cada evidência:
+
+- Ping respondido permite informar que o destino respondeu naquela família, sem concluir que a conectividade funciona normalmente em todos os aspectos.
+- Gateway e DNS coletados devem aparecer como configurados, sem `[OK]` que sugira funcionamento já testado.
+- RTT deve ser apresentado como medição, sem um limite universal de “latência ideal”.
+- Conclusão da execução de Traceroute deve ser visualmente distinguível de confirmação de chegada ao destino; avaliar apresentação neutra para evitar ambiguidade do marcador `[OK]`.
+- Itens do protótipo ainda não implementados não entram no menu. Um teste individual de DNS continua distinto de um diagnóstico aprofundado de DNS.
+- Cabeçalhos e rodapés devem usar a versão real da aplicação, não a versão ilustrativa do protótipo.
+
+### Interação avançada e dependências
+
+Navegação por setas, campos editáveis e seletores visuais de protocolo ficam para avaliação posterior, sem versão definida. Não há escolha de biblioteca de interface de terminal nesta decisão. Qualquer adoção deve justificar a necessidade, preservar o uso simples em SSH e ambientes mínimos e evitar um framework genérico sem benefício concreto.
+
+Os marcos previstos estão no [roadmap](../ROADMAP.md). A interface gráfica opcional continua sendo uma direção separada.
+
 ## Interface gráfica
 
 PySide6 é a opção atualmente considerada para uma GUI futura. Sua adoção deve ocorrer somente quando o núcleo estiver suficientemente desacoplado para evitar duplicação de lógica e sem comprometer o uso headless.
