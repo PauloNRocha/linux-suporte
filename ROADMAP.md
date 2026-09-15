@@ -81,11 +81,12 @@ Executar uma bateria geral somente de leitura envolvendo sistema, rede, conectiv
 
 O diagnóstico completo deve ser útil também para usuários experientes: seu valor não é substituir comandos individuais, mas economizar a execução manual de várias verificações e entregar uma visão consolidada e reproduzível do estado do sistema.
 
-## Estado atual — v0.3.0
+## Estado atual — v0.3.1
 
 A implementação principal está em Python, com compatibilidade preservada com a referência Bash v0.2.8. O projeto já possui:
 
-- Ping IPv4 e IPv6;
+- Ping IPv4 e IPv6 integrado ao núcleo estruturado de diagnóstico;
+- resultados e evidências estruturados para Ping, com distinção entre sucesso, ausência de resposta e erro de execução;
 - Traceroute com fallback para `tracepath`;
 - informações de sistema e rede;
 - validação de entradas e tratamento de dependências;
@@ -99,8 +100,8 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - Validar o comportamento em mais distribuições Linux.
 - Melhorar documentação técnica e de contribuição.
 - Refinar mensagens e saídas sem ampliar desnecessariamente o escopo.
-- Preparar a separação interna entre lógica de diagnóstico e interfaces.
-- Preparar resultados estruturados que possam ser reutilizados por testes individuais, diagnósticos aprofundados, fluxos guiados, relatórios e futuras interfaces.
+- Continuar separando progressivamente a lógica de diagnóstico das interfaces.
+- Expandir o modelo de resultados estruturados para outros diagnósticos, reutilizando a base já aplicada ao Ping.
 
 ## v0.4.0 — diagnósticos adicionais
 
