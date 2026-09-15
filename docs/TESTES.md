@@ -1,4 +1,4 @@
-# Checklist de Testes - Suporte Linux v0.3.0
+# Checklist de Testes - Suporte Linux v0.3.1
 
 Migração de linguagem baseada na tag `v0.2.8` (commit `ec22d4ec28ee99fe13a68763d648b0733b9785a2`). O Bash de referência está integralmente preservado em `legacy/suporte-v0.2.8.sh`. Esta matriz registra paridade automatizada; não certifica funcionamento em distribuições ou redes não testadas.
 
@@ -9,7 +9,7 @@ Na raiz do repositório, com Python 3.9+ e Bash:
 ```bash
 python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
-python3 -m py_compile suporte.py tests/test_suporte.py
+python3 -m py_compile diagnostics.py suporte.py tests/test_diagnostics.py tests/test_suporte.py
 bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
 ```
 
@@ -27,17 +27,19 @@ git show v0.2.8:suporte.sh | cmp - legacy/suporte-v0.2.8.sh
 git diff --exit-code v0.2.8 -- tests/test_suporte.sh
 ```
 
-Resultado local em 09/09/2026: **49 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
+Resultado local da base v0.3.0 em 09/09/2026: **49 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
 
-A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.0`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
+Validação automatizada da v0.3.1 em 15/09/2026: **57 testes Python passaram** no CI com Python 3.11 e Python 3.14. A regressão Bash e o ShellCheck também passaram. Esse resultado cobre o núcleo estruturado de Ping e os casos adicionais de classificação/preservação de erros introduzidos após a v0.3.0.
+
+A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.1`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
 
 Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
 
-### Matriz de paridade: v0.2.8 Bash versus v0.3.0 Python
+### Matriz de paridade: v0.2.8 Bash versus v0.3.1 Python
 
-Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada local.
+Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.
 
-| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.0 | Teste correspondente | Resultado |
+| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.1 | Teste correspondente | Resultado |
 | --- | --- | --- | --- | --- |
 | Menu e saída | Opções 1–4; 0/q/Q saem | Mesmas opções e despacho | `test_menu_exit_and_dispatch` | Passou |
 | Falhas recuperáveis | Entrada/opção inválida e falhas retornam ao menu | Mesmo fluxo, sem traceback por falha externa | `test_menu_recovers_invalid_option_input_and_command_failure`, `test_os_errors_recover` | Passou |
@@ -52,10 +54,10 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `
 | IPv6 `::` | Validador aceita, mas extração descartava | Aceito no parser e seleciona IPv6 | `test_unspecified_and_option_injection`, `test_ping_calls` | Passou; correção intencional |
 | Protocolo automático | Literal dispensa pergunta; inválido não é IPv6 automático | Igual | `test_auto_protocol`, `test_protocol_choices_default_retry_and_invalid_ipv6` | Passou |
 | Protocolo de hostname | 1/2/3; Enter=Ambos; opção inválida repete | Igual | `test_protocol_choices_default_retry_and_invalid_ipv6` | Passou |
-| Ping | `ping -4/-6 -c 4 HOST`; uma ou duas famílias | Mesmos argumentos e ordem | `test_ping_calls`, `test_diagnostic_arguments_against_bash` | Passou |
+| Ping | `ping -4/-6 -c 4 HOST`; uma ou duas famílias | Mesmos argumentos e ordem; resultado estruturado diferencia ausência de resposta de erro de execução | `test_ping_calls`, `test_diagnostic_arguments_against_bash`, testes em `test_diagnostics.py` | Passou |
 | Traceroute | `traceroute -4/-6 HOST` | Mesmos argumentos e ordem | `test_trace_calls_and_precedence`, `test_diagnostic_arguments_against_bash` | Passou |
 | Fallback tracepath | Somente se traceroute estiver ausente | Igual; se ambos ausentes, oferece traceroute | `test_trace_calls_and_precedence`, `test_trace_absence_and_install` | Passou |
-| Sucesso parcial/total | Em Ambos, basta uma família ter sucesso; falha individual avisa | Igual, sem pular a segunda família | `test_partial_and_total_failures` | Passou |
+| Sucesso parcial/total | Em Ambos, basta uma família ter sucesso; falha individual avisa | Igual, sem pular a segunda família; erro de execução continua distinto no resultado estruturado | `test_partial_and_total_failures`, testes em `test_diagnostics.py` | Passou |
 | Detecção de dependências | Verifica por função; recusa não encerra programa | Igual; revalida após instalação | `test_existing_dependency`, `test_ping_absent`, `test_network_missing_ip`, `test_authorized_installation_and_recheck` | Passou |
 | Gerenciadores e pacotes | apt-get > apt > dnf > yum > pacman; nomes por família | Mesma prioridade e mapeamento | `test_manager_priority`, `test_package_matrix` | Passou |
 | Instalação autorizada | s/sim; root ou sudo; install -y / pacman -S --noconfirm | Igual; sem shell ou atualização de índices | `test_install_commands_root_and_sudo`, `test_authorized_installation_and_recheck` | Passou com mocks |
@@ -80,8 +82,9 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; o teste de `
 4. A limpeza de tela ocorre somente em TTY. Cores seguem o stream correspondente (stdout/stderr). Avisos adicionais cobrem falhas de `free`, listagem de endereços e `resolvectl`.
 5. Instalação requer o mesmo consentimento e mantém os mesmos comandos. Não foram executadas instalações reais. Os comandos são encontrados pelo PATH do ambiente, como no Bash; execute o checkout e use PATH de confiança, especialmente se autorizar sudo.
 6. A validação estrutural é delegada a `ipaddress`; formas malformadas eventualmente toleradas pelo parser manual não são uma sintaxe de IP suportada. Os casos obrigatórios e a compatibilidade decimal de zeros à esquerda estão testados. O argumento original é mantido e a interpretação final depende dos binários externos.
-7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.0. Não há tradução das funções Bash para chamadas Python dentro do shell.
-8. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
+7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.1. Não há tradução das funções Bash para chamadas Python dentro do shell.
+8. O Ping da v0.3.1 classifica `returncode 1` como ausência de resposta (`fail`) e outros retornos como erro (`error`), preservando a mensagem disponível em `stderr` ou a exceção local do processo.
+9. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
 
 O teste `test_launcher_symlinks` reproduziu a falha do review do PR #3 antes da correção. Após resolver o caminho com `readlink -e`, todos os subcasos passaram, incluindo preservação de opções, traps e diretório do chamador ao usar `source`.
 
