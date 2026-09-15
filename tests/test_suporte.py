@@ -35,8 +35,8 @@ HOSTS = {
 }
 
 
-def completed(args=None, code=0, stdout=""):
-    return subprocess.CompletedProcess(args or [], code, stdout=stdout)
+def completed(args=None, code=0, stdout="", stderr=None):
+    return subprocess.CompletedProcess(args or [], code, stdout=stdout, stderr=stderr)
 
 
 class QuietTest(unittest.TestCase):
@@ -161,7 +161,7 @@ class DiagnosticTests(QuietTest):
         for host, answers, families in (("8.8.8.8", [], (4,)), ("::", [], (6,)), ("fe80::1%eth0", [], (6,)), ("https://[::1]:443/x", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
             with self.subTest(host=host, families=families), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run:
                 s.teste_ping()
-                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)]) for f in families])
+                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)], capture_stderr=True) for f in families])
 
     def test_trace_calls_and_precedence(self):
         for tool in ("traceroute", "tracepath"):
@@ -237,7 +237,16 @@ class InformationTests(QuietTest):
         outputs = ["2: eth0 inet 192.0.2.2/24 scope global\n", "2: eth0 inet6 2001:db8::2/64 scope global\n", "default via 192.0.2.1 dev eth0\ndefault via 192.0.2.9 dev eth1\n", "default via fe80::1 dev eth0\n", ""]
         with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", side_effect=[completed(stdout=x) for x in outputs]) as run:
             s.info_rede()
-            self.assertEqual(run.call_args_list, [call(["ip", "-o", "-4", "addr", "show"], capture=True), call(["ip", "-o", "-6", "addr", "show"], capture=True), call(["ip", "-4", "route", "show", "default"], capture=True, quiet_error=True), call(["ip", "-6", "route", "show", "default"], capture=True, quiet_error=True), call(["resolvectl", "dns"])])
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    call(["ip", "-o", "-4", "addr", "show"], capture=True),
+                    call(["ip", "-o", "-6", "addr", "show"], capture=True),
+                    call(["ip", "-4", "route", "show", "default"], capture=True, quiet_error=True),
+                    call(["ip", "-6", "route", "show", "default"], capture=True, quiet_error=True),
+                    call(["resolvectl", "dns"]),
+                ],
+            )
             for text in ("eth0: 192.0.2.2/24", "eth0: 2001:db8::2/64", "Gateway IPv4: 192.0.2.1", "Gateway IPv6: fe80::1"):
                 self.assertIn(text, self.out.getvalue())
             self.assertNotIn("192.0.2.9", self.out.getvalue())
@@ -284,7 +293,10 @@ class RuntimeTests(QuietTest):
     def test_os_errors_recover(self):
         for error in (FileNotFoundError("ausente"), PermissionError("negado")):
             self.external.side_effect = error
-            self.assertEqual(s.run_command(["ping"], capture=True).returncode, 127)
+            result = s.run_command(["ping"], capture=True)
+            self.assertEqual(result.returncode, 127)
+            self.assertIn(type(error).__name__, result.stderr)
+            self.assertIn(str(error), result.stderr)
             self.assertIn("Não foi possível executar", self.err.getvalue())
 
     def test_menu_exit_and_dispatch(self):
@@ -412,7 +424,7 @@ class BashParityTests(unittest.TestCase):
     def test_launcher_from_other_directory_with_spaces(self):
         import shutil
         with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
-            for name in ("suporte.sh", "suporte.py"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py"):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
@@ -427,7 +439,7 @@ class BashParityTests(unittest.TestCase):
             repo = base / "repo com espaços"
             repo.mkdir()
             (repo / "legacy").mkdir()
-            for name in ("suporte.sh", "suporte.py", "legacy/suporte-v0.2.8.sh"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "legacy/suporte-v0.2.8.sh"):
                 shutil.copyfile(ROOT / name, repo / name)
             absolute = base / "absoluto"
             absolute.symlink_to(repo / "suporte.sh")
