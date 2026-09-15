@@ -52,7 +52,7 @@ class QuietTest(unittest.TestCase):
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.3.0")
+        self.assertEqual(s.VERSION, "0.3.1")
 
     def test_host(self):
         for value, expected in HOSTS.items():
@@ -428,7 +428,7 @@ class BashParityTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.3.0", result.stdout)
+            self.assertIn("v0.3.1", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -455,7 +455,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.3.0", result.stdout)
+                    self.assertIn("v0.3.1", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM

@@ -2,6 +2,32 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.3.1 - 2026-09-15
+
+### Adicionado
+
+- Novo módulo `diagnostics.py` para iniciar a separação entre a lógica de diagnóstico e a interface CLI.
+- Estruturas `DiagnosticResult` e `DiagnosticEvidence`, com estados padronizados `ok`, `warning`, `fail`, `error` e `skipped` para consumo futuro por CLI, relatórios e outras interfaces.
+- Testes unitários específicos do núcleo de diagnóstico, sem acesso real à rede.
+
+### Alterado
+
+- O teste de Ping passa a utilizar o novo núcleo estruturado, preservando o fluxo atual da CLI e a regra de sucesso parcial quando ao menos uma família IP responde.
+- O pipeline de execução preserva mensagens de erro produzidas pelo `ping` e falhas locais de `subprocess`, permitindo que consumidores estruturados identifiquem a causa do erro em vez de receber apenas um código de retorno.
+- CI e documentação de arquitetura/contribuição foram atualizados para incluir o novo módulo e sua suíte de testes.
+
+### Corrigido
+
+- Códigos de saída do `iputils ping` passam a ser interpretados corretamente: `0` como sucesso, `1` como ausência de resposta e outros códigos, incluindo `2`, como erro de execução do diagnóstico.
+- Falhas locais ao iniciar um comando, como `FileNotFoundError` e `PermissionError`, são classificadas como `error` em vez de falha de conectividade e preservam o tipo e a mensagem da exceção.
+- A consolidação do Ping não informa mais "nenhuma resposta" quando o teste não pôde ser executado; erros de execução permanecem distintos de falhas reais de conectividade.
+- Fixtures de launcher foram ajustadas para incluir `diagnostics.py`, preservando execução por caminhos com espaços e links simbólicos.
+
+### Testes
+
+- Cobertura ampliada para classificação dos retornos `0`, `1`, `2` e `127`, sucesso parcial, erro agregado e preservação de mensagens de erro.
+- CI validado em Python 3.11 e Python 3.14, além da regressão Bash e ShellCheck.
+
 ## v0.3.0 - 2026-09-09
 
 ### Alterado

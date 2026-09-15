@@ -2,7 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão atual: `v0.3.0` — migração da implementação principal de Bash para Python.
+- Versão atual: `v0.3.1` — núcleo estruturado inicial de diagnóstico e correções na classificação de erros do Ping.
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -77,7 +77,7 @@ O uso existente como biblioteca também permanece disponível:
 source suporte.sh
 ```
 
-Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` inicia o **Python v0.3.0**. Essa distinção é intencional para manter compatibilidade; novos consumidores Python podem importar `suporte` sem iniciar o programa ou registrar sinais.
+Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` inicia o **Python v0.3.1**. Essa distinção é intencional para manter compatibilidade; novos consumidores Python podem importar `suporte` sem iniciar o programa ou registrar sinais.
 
 ## Testes e paridade
 
