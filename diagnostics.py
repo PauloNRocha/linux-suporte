@@ -7,7 +7,6 @@ STATUS_WARNING = "warning"
 STATUS_FAIL = "fail"
 STATUS_ERROR = "error"
 STATUS_SKIPPED = "skipped"
-EXECUTION_ERROR_RETURN_CODE = 127
 
 
 @dataclass
@@ -35,10 +34,10 @@ def ping_check(host, family, runner):
     completed = runner(args)
     if completed.returncode == 0:
         status = STATUS_OK
-    elif completed.returncode == EXECUTION_ERROR_RETURN_CODE:
-        status = STATUS_ERROR
-    else:
+    elif completed.returncode == 1:
         status = STATUS_FAIL
+    else:
+        status = STATUS_ERROR
     return DiagnosticEvidence(
         name=f"ping_ipv{family}",
         status=status,
