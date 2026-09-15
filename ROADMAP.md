@@ -94,6 +94,11 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - CI com GitHub Actions;
 - launcher Bash e referência legada preservada.
 
+## Alterações posteriores à v0.3.1, ainda não lançadas
+
+- Ping sem famílias/evidências retorna `skipped`, com contrato do executor documentado e testado.
+- Traceroute/tracepath usa o núcleo estruturado, preservando a CLI e o fallback existente. O resultado informa a execução e os erros por família; não interpreta saltos nem conclui que o destino foi alcançado.
+
 ## v0.3.x — estabilização e base técnica
 
 - Continuar removendo flakiness e ampliar testes de regressão quando necessário.

@@ -168,7 +168,7 @@ class DiagnosticTests(QuietTest):
             for host, answers, families in (("8.8.8.8", [], (4,)), ("::1", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
                 with patch.object(s, "has_cmd", side_effect=lambda c: c == tool or (tool == "traceroute" and c == "tracepath")), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run, patch.object(s, "ensure_cmd") as ensure:
                     s.teste_traceroute()
-                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host]) for f in families])
+                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host], capture_stderr=True) for f in families])
                     ensure.assert_not_called()
 
     def test_trace_absence_and_install(self):
@@ -179,7 +179,34 @@ class DiagnosticTests(QuietTest):
             self.assertFalse(s._run_trace("-4", "example.com"))
         with patch.object(s, "has_cmd", side_effect=[False, False, True]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command", return_value=completed()) as run:
             s.teste_traceroute()
-            run.assert_called_once_with(["traceroute", "-6", "::1"])
+            run.assert_called_once_with(["traceroute", "-6", "::1"], capture_stderr=True)
+
+    def test_trace_cli_preserves_partial_result_and_original_error(self):
+        message = "traceroute: não há endereço para a família solicitada\n"
+        self.external.side_effect = [completed(), completed(code=2, stderr=message)]
+        with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", "3"]), patch.object(s.diag, "summarize_trace", wraps=s.diag.summarize_trace) as summarize:
+            s.teste_traceroute()
+
+        evidence = summarize.call_args.args[1]
+        self.assertEqual([item.status for item in evidence], [s.diag.STATUS_OK, s.diag.STATUS_ERROR])
+        self.assertEqual(evidence[1].details["error_message"], message.strip())
+        self.assertIn(message, self.err.getvalue())
+        self.assertIn("[OK] Execução do traceroute concluída.", self.out.getvalue())
+        self.assertIn("Falha ao executar traceroute IPv6", self.out.getvalue())
+        for invocation in self.external.call_args_list:
+            self.assertFalse(invocation.kwargs["check"])
+            self.assertIsNone(invocation.kwargs["stdout"])
+            self.assertEqual(invocation.kwargs["stderr"], subprocess.PIPE)
+            self.assertNotIn("shell", invocation.kwargs)
+
+    def test_trace_tool_disappearing_after_prompt_is_recoverable(self):
+        with patch.object(s, "has_cmd", side_effect=[True, False, False]), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command") as run:
+            s.teste_traceroute()
+
+        run.assert_not_called()
+        self.assertIn("Nem 'traceroute' nem 'tracepath'", self.err.getvalue())
+        self.assertIn("erro de execução", self.out.getvalue())
+        self.assertNotIn("[OK]", self.out.getvalue())
 
     def test_ping_absent(self):
         with patch.object(s, "ensure_cmd", return_value=False), patch.object(s, "ask") as ask:
@@ -337,6 +364,31 @@ class RuntimeTests(QuietTest):
                 self.assertEqual(
                     evidence.details["error_message"], f"{type(error).__name__}: {error}",
                 )
+
+    def test_trace_runner_preserves_local_exception_in_structured_result(self):
+        for tool in ("traceroute", "tracepath"):
+            for error in (FileNotFoundError("binário ausente"), PermissionError("execução negada")):
+                with self.subTest(tool=tool, error=type(error).__name__):
+                    self.external.side_effect = error
+                    with patch.object(s, "has_cmd", side_effect=lambda name: name == tool):
+                        result = s.diag.run_trace("::1", (6,), s._run_trace_command, s.has_cmd)
+
+                    self.assertEqual(result.status, s.diag.STATUS_ERROR)
+                    evidence = result.evidence[0]
+                    self.assertEqual(evidence.details["tool"], tool)
+                    self.assertEqual(evidence.details["returncode"], 127)
+                    self.assertEqual(evidence.details["error_message"], f"{type(error).__name__}: {error}")
+                    self.assertIsNone(evidence.details["destination_reached"])
+
+    def test_menu_recovers_after_trace_process_error(self):
+        self.external.side_effect = PermissionError("execução negada")
+        with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["2", "::1", "", "q"]):
+            self.assertEqual(s.main(), 0)
+
+        self.assertIn("erro de execução", self.out.getvalue())
+        self.assertIn("execução negada", self.err.getvalue())
+        self.assertIn("Saindo...", self.out.getvalue())
+        self.assertNotIn("[OK]", self.out.getvalue())
 
     def test_menu_exit_and_dispatch(self):
         for key in ("0", "q", "Q"):

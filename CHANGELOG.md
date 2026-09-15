@@ -8,12 +8,20 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
 - Em 15/09/2026, `summarize_ping` e `run_ping` passam a retornar `skipped` quando não recebem evidências ou famílias, evitando classificar um teste não executado como ausência de resposta. O fluxo atual da CLI continua selecionando ao menos uma família e permanece inalterado.
 
+### Alterado
+
+- Em 15/09/2026, Traceroute/tracepath passa a usar `DiagnosticEvidence` e `DiagnosticResult`, registrando ferramenta, família, comando, retorno e motivo de erro. Seleção automática IPv4/IPv6, escolha para hostnames, consentimento e fallback permanecem iguais.
+- Retornos não zero de Traceroute são classificados como `error`, sem aplicar a regra de ausência de resposta do Ping. Ausência de ferramentas também gera erro estruturado; bateria vazia retorna `skipped` sem execução.
+- A CLI passa a informar “Execução do traceroute concluída” quando ao menos uma família retorna zero e erro de execução quando nenhuma conclui dessa forma. As evidências individuais permanecem no agregado; `destination_reached` fica desconhecido (`None`), inclusive com retorno zero.
+- Mensagens de `stderr` e exceções locais do Traceroute são preservadas na evidência pelo adaptador existente, mantendo a saída normal de saltos no terminal.
+
 ### Documentado e testado
 
 - Contrato do executor do Ping explicitado: argumentos sem shell, resultado `CompletedProcess`, retornos não zero preservados e falhas locais convertidas em evidência com tipo e mensagem da exceção. O executor existente não foi alterado.
 - Regressões para coleções vazias e integração do adaptador da CLI com o núcleo, sem rede ou instalações reais.
+- Testes da extração de Traceroute cobrem ambas as ferramentas/famílias, prioridade, ausência, retorno não zero sem fallback, sucesso parcial, causa original, retorno ao menu e o limite de não inferir chegada ao destino.
 
-Esta correção altera o contrato observável do núcleo e fica registrada para avaliação na próxima versão de correção. A versão publicada permanece `v0.3.1`; não há mudança de requisitos, banner, launcher ou release nesta etapa.
+Estas alterações afetam o contrato observável do núcleo e as mensagens finais do Traceroute e ficam registradas para avaliação na próxima versão de correção. A versão publicada permanece `v0.3.1`; não há mudança de requisitos, banner, launcher ou release nesta etapa.
 
 ## v0.3.1 - 2026-09-15
 

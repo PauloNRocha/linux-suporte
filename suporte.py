@@ -210,11 +210,16 @@ def choose_protocol(host):
 
 
 def _run_trace(ipver, host):
-    for command in ("traceroute", "tracepath"):
-        if has_cmd(command):
-            return run_command([command, ipver, host]).returncode == 0
-    err("Nem 'traceroute' nem 'tracepath' estão instalados.")
-    return False
+    """Mantém o retorno booleano do helper antigo, usando o núcleo estruturado."""
+    evidence = diag.trace_check(host, int(ipver[1:]), _run_trace_command, has_cmd)
+    if evidence.details["tool"] is None:
+        err(evidence.details["error_message"])
+    return evidence.status == diag.STATUS_OK
+
+
+def _run_trace_command(args):
+    """Preserva stderr na evidência e mantém os saltos no terminal."""
+    return run_command(args, capture_stderr=True)
 
 
 def _run_ping_command(args):
@@ -238,13 +243,16 @@ def _network_test(trace=False):
         err("Entrada inválida. Digite apenas domínio ou IP.")
         return
     families = {"1": (4,), "2": (6,), "3": (4, 6)}[choose_protocol(host)]
-    trace_success = False
+    trace_evidence = []
     ping_evidence = []
     for family in families:
         if trace:
             print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
-            result = _run_trace(f"-{family}", host)
-            trace_success = trace_success or result
+            evidence = diag.trace_check(host, family, _run_trace_command, has_cmd)
+            trace_evidence.append(evidence)
+            if evidence.details["tool"] is None:
+                err(evidence.details["error_message"])
+            result = evidence.status == diag.STATUS_OK
         else:
             print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
             evidence = diag.ping_check(host, family, _run_ping_command)
@@ -254,10 +262,11 @@ def _network_test(trace=False):
             action = "ao executar traceroute" if trace else "no ping"
             warn(f"Falha {action} IPv{family} para {host}")
     if trace:
-        if trace_success:
-            ok("Traceroute concluído.")
+        trace_result = diag.summarize_trace(host, trace_evidence)
+        if trace_result.status == diag.STATUS_OK:
+            ok(trace_result.summary)
         else:
-            warn("Nenhum traceroute foi bem-sucedido. Verifique o host ou a conectividade.")
+            warn(trace_result.summary)
     else:
         ping_result = diag.summarize_ping(host, ping_evidence)
         if ping_result.status == diag.STATUS_OK:

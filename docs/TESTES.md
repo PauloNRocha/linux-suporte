@@ -46,6 +46,31 @@ Validação local adicional em 15/09/2026: **61 testes Python passaram**. As qua
 
 Os testes do adaptador substituem somente `subprocess.run` por mock; a passagem entre CLI e núcleo é exercitada. Não realizam instalação nem acesso à rede. A regra de sucesso parcial e a CLI continuam cobertas pela suíte existente.
 
+### Extração de Traceroute/tracepath ainda não lançada
+
+Validação local em 15/09/2026: **72 testes Python passaram**, além das **36 verificações Bash**, compilação Python, sintaxe Bash, ShellCheck e `git diff --check`. As versões publicadas e seus resultados históricos acima não foram alterados.
+
+Os sete testes em `TraceCoreTests` e quatro novos testes de integração cobrem:
+
+- ferramenta, família, argumentos e retorno preservados;
+- prioridade de traceroute e fallback somente quando ausente, sem executar tracepath após erro de traceroute;
+- ausência das ferramentas e coleções vazias, sem execução indevida;
+- código zero mesmo com saídas contendo apenas asteriscos, limite de saltos ou texto `reached`: esta etapa não interpreta o texto e mantém `destination_reached=None`;
+- retornos `1`, `2`, `127` e terminação por sinal como erro de execução, sem classificá-los como ausência de resposta ao Ping;
+- sucesso parcial com evidências e causa do erro preservadas;
+- `FileNotFoundError`, `PermissionError`, desaparecimento de dependência e retorno seguro ao menu;
+- `stderr` presente no resultado e na CLI, com stdout dos saltos mantido no terminal.
+
+| Comportamento anterior | Comportamento após extração | Validação |
+| --- | --- | --- |
+| Comandos `traceroute -4/-6 HOST` e `tracepath -4/-6 HOST` | Mesmos argumentos; stderr capturado para evidência | `test_trace_calls_and_precedence`, `test_diagnostic_arguments_against_bash` |
+| Booleano de execução por família | Evidências e agregado com ferramenta, família, comando, retorno e erro | `TraceCoreTests` |
+| Mensagem final “Traceroute concluído” | “Execução do traceroute concluída”, sem afirmar chegada | `test_zero_return_does_not_claim_destination_reached`, `test_trace_cli_preserves_partial_result_and_original_error` |
+| Falha total sugeria verificar host/conectividade | Erro de execução, preservando a causa disponível | `test_trace_aggregate_preserves_partial_success_and_evidence`, `test_menu_recovers_after_trace_process_error` |
+| Não havia bateria independente de Traceroute no núcleo | `run_trace` sem famílias retorna `skipped` | `test_trace_without_families_is_skipped` |
+
+A matriz histórica seguinte continua descrevendo a v0.3.1 publicada. Esta extração não é uma análise de saltos, não acrescenta testes de rede e não foi homologada com conectividade real nesta etapa. Todos os comandos de diagnóstico e instalações foram simulados.
+
 ### Matriz de paridade: v0.2.8 Bash versus v0.3.1 Python
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.

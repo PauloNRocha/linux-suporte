@@ -115,9 +115,13 @@ Para manter a `main` estável, alterações devem ser feitas em branches própri
 
 Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
 
+## Evolução ainda não lançada
+
+Após a v0.3.1, o núcleo passou a distinguir Ping sem execução (`skipped`) e a produzir evidências estruturadas de Traceroute/tracepath. A CLI mantém comandos, seleção de famílias e fallback. A mensagem “Execução do traceroute concluída” descreve o término do comando; não confirma chegada ao destino. Os saltos continuam disponíveis no terminal. Veja o [histórico não lançado](CHANGELOG.md) e os [contratos do núcleo](docs/ARQUITETURA.md).
+
 ## Limites preservados e ajustes pontuais
 
-- O sucesso de Ping/Traceroute segue o código de saída do programa externo. Em Ambos, basta uma família ter sucesso para a conclusão positiva, e as falhas individuais continuam visíveis.
+- No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, basta uma família ter esse resultado para o agregado positivo, e as falhas individuais continuam visíveis.
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
 - A classificação mantém octetos IPv4 decimais com zeros à esquerda, aceitos pelo Bash. O argumento original é preservado; prefira endereços sem zeros à esquerda para evitar diferenças de interpretação pelos binários do sistema.

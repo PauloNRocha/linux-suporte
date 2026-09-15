@@ -15,8 +15,8 @@ Primeiro módulo do núcleo de diagnóstico independente de interface. Atualment
 - modelo mínimo de resultado estruturado (`DiagnosticResult`);
 - evidências estruturadas (`DiagnosticEvidence`);
 - estados padronizados (`ok`, `warning`, `fail`, `error` e `skipped`);
-- execução de Ping por família IP;
-- consolidação do resultado de Ping preservando a regra de sucesso parcial.
+- execução de Ping e de Traceroute/tracepath por família IP;
+- consolidação dos resultados, preservando sucesso parcial e distinguindo execução de chegada ao destino.
 
 O módulo não imprime mensagens, não solicita entrada do usuário e não decide detalhes de apresentação da CLI.
 
@@ -26,8 +26,7 @@ Implementação principal da interface CLI e das partes ainda não extraídas pa
 
 - validação e normalização de entradas;
 - detecção e instalação opcional de dependências;
-- apresentação e condução do Ping usando o resultado estruturado do núcleo;
-- execução de Traceroute;
+- apresentação e condução de Ping e Traceroute usando os resultados estruturados do núcleo;
 - coleta de informações de sistema e rede;
 - menu interativo da CLI;
 - tratamento de sinais e fluxo principal.
@@ -117,6 +116,26 @@ A evidência de Ping interpreta retorno `0` como `ok`, `1` como `fail` e os dema
 `summarize_ping` consolida evidências produzidas por `ping_check`. Sem evidências, retorna `skipped`, resumo “Nenhum teste de ping foi executado”, evidências vazias e nenhuma família. Da mesma forma, `run_ping` com iterável vazio de famílias retorna `skipped` e não chama o executor. Ausência de execução não é ausência de resposta. A CLI atual seleciona ao menos uma família e mantém seu fluxo.
 
 Referências: [Python — subprocess e CompletedProcess](https://docs.python.org/3/library/subprocess.html), [iputils ping — códigos de saída](https://manpages.debian.org/trixie/iputils-ping/ping.8.en.html#EXIT_STATUS).
+
+### Contrato de Traceroute/tracepath
+
+`trace_check(host, family, runner, command_exists)` recebe o mesmo host já validado, família `4`/`6` e contrato de executor do Ping. O detector injetado `command_exists(name)` informa a disponibilidade das ferramentas: `traceroute` tem prioridade; `tracepath` é escolhido somente na ausência dele. Retorno não zero não aciona fallback nem repetição automática. A instalação opcional continua sob responsabilidade da CLI, com consentimento.
+
+A evidência contém host, família, ferramenta (`tool`), argumentos (`command`), código (`returncode`) e `destination_reached`. Este último permanece `None`: esta etapa não interpreta os saltos e não determina chegada ao destino. A saída normal continua no terminal durante a execução; o adaptador captura `stderr` e o reapresenta, preservando sua mensagem na evidência em caso de erro. Os saltos ainda não são armazenados como dados estruturados.
+
+| Condição | Estado | Limite da conclusão |
+| --- | --- | --- |
+| Comando retorna zero | `ok` | Execução encerrada com retorno zero; não comprova destino alcançado, resposta de saltos ou saúde da rota |
+| Comando retorna valor não zero | `error` | Execução terminou com retorno não zero; preservar código e causa disponível, sem inferir falta de conectividade |
+| Falha local normalizada pelo executor | `error` | Preservar código 127 e tipo/mensagem da exceção |
+| Nenhuma ferramenta disponível | `error` | Diagnóstico solicitado não pôde iniciar; ferramenta e retorno são `None`, comando vazio, motivo explícito |
+| Nenhuma família/evidência solicitada | `skipped` | Nenhum teste executado; não consultar ferramentas nem executar comandos |
+
+`summarize_trace` recebe evidências de `trace_check`. Mantém `ok` agregado quando ao menos uma execução retorna zero, conservando os erros das outras famílias. A CLI apresenta “Execução do traceroute concluída” e mantém avisos individuais. `run_trace` executa todas as famílias solicitadas e devolve o agregado, sem interface.
+
+A classificação de Traceroute não reutiliza a regra `1 = nenhuma resposta` do Ping. As ferramentas não oferecem essa mesma semântica: por exemplo, o código do iputils tracepath encerra com zero após atingir o limite de saltos. `fail` e `warning` não são inferidos a partir do texto nesta extração. Interpretar respostas de saltos e chegada ao destino exige um contrato posterior, com fontes e testes específicos.
+
+Referências consultadas em 15/09/2026: [manual do Traceroute no Debian](https://manpages.debian.org/trixie/traceroute/traceroute.1.en.html), [manual do tracepath no Debian](https://manpages.debian.org/trixie/iputils-tracepath/tracepath.8.en.html), [implementação upstream de tracepath](https://github.com/iputils/iputils/blob/master/tracepath.c).
 
 ## Direção planejada
 

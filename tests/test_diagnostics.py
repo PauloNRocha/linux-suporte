@@ -138,5 +138,101 @@ class PingCoreTests(unittest.TestCase):
         self.assertEqual(result.details["families"], (4, 6))
 
 
+class TraceCoreTests(unittest.TestCase):
+    def test_trace_check_records_tool_family_and_command(self):
+        for tool in ("traceroute", "tracepath"):
+            for family in (4, 6):
+                with self.subTest(tool=tool, family=family):
+                    runner = Mock(return_value=completed())
+                    exists = Mock(side_effect=lambda name: name == tool)
+
+                    evidence = d.trace_check("example.com", family, runner, exists)
+
+                    args = [tool, f"-{family}", "example.com"]
+                    runner.assert_called_once_with(args)
+                    self.assertEqual(evidence.name, f"traceroute_ipv{family}")
+                    self.assertEqual(evidence.status, d.STATUS_OK)
+                    self.assertEqual(evidence.details["tool"], tool)
+                    self.assertEqual(evidence.details["command"], tuple(args))
+                    self.assertEqual(evidence.details["host"], "example.com")
+                    self.assertEqual(evidence.details["family"], family)
+                    self.assertEqual(evidence.details["returncode"], 0)
+                    self.assertIsNone(evidence.details["destination_reached"])
+
+    def test_zero_return_does_not_claim_destination_reached(self):
+        outputs = (
+            " 1  * * *\n30  * * *\n",
+            "     Too many hops: pmtu 1500\n     Resume: pmtu 1500\n",
+            " 1:  127.0.0.1  0.1ms reached\n",
+        )
+        for output in outputs:
+            with self.subTest(output=output):
+                response = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+                evidence = d.trace_check("example.com", 4, Mock(return_value=response), Mock(return_value=True))
+                result = d.summarize_trace("example.com", [evidence])
+
+                self.assertEqual(result.status, d.STATUS_OK)
+                self.assertIsNone(evidence.details["destination_reached"])
+                self.assertEqual(result.summary, "Execução do traceroute concluída.")
+
+    def test_nonzero_returns_preserve_errors_and_do_not_trigger_fallback(self):
+        for tool in ("traceroute", "tracepath"):
+            for code in (1, 2, 127, -15):
+                with self.subTest(tool=tool, code=code):
+                    message = f"{tool}: não foi possível executar\n"
+                    runner = Mock(return_value=completed(code, message))
+                    exists = Mock(side_effect=lambda name: name == tool)
+
+                    evidence = d.trace_check("example.com", 6, runner, exists)
+
+                    self.assertEqual(evidence.status, d.STATUS_ERROR)
+                    self.assertEqual(evidence.details["error_message"], message.strip())
+                    self.assertEqual(evidence.details["returncode"], code)
+                    self.assertIsNone(evidence.details["destination_reached"])
+                    runner.assert_called_once_with([tool, "-6", "example.com"])
+                    if tool == "traceroute":
+                        exists.assert_called_once_with("traceroute")
+
+    def test_missing_tools_return_error_without_executing(self):
+        runner = Mock(side_effect=AssertionError("Sem ferramenta não deve executar"))
+        evidence = d.trace_check("::1", 6, runner, Mock(return_value=False))
+
+        runner.assert_not_called()
+        self.assertEqual(evidence.status, d.STATUS_ERROR)
+        self.assertIsNone(evidence.details["tool"])
+        self.assertIsNone(evidence.details["returncode"])
+        self.assertEqual(evidence.details["command"], ())
+        self.assertEqual(evidence.details["error_message"], "Nem 'traceroute' nem 'tracepath' estão instalados.")
+
+    def test_empty_stderr_has_explicit_fallback_reason(self):
+        evidence = d.trace_check("::1", 6, Mock(return_value=completed(1, None)), Mock(return_value=True))
+        self.assertEqual(evidence.status, d.STATUS_ERROR)
+        self.assertEqual(evidence.details["error_message"], "traceroute encerrou com código 1 sem mensagem adicional.")
+
+    def test_trace_aggregate_preserves_partial_success_and_evidence(self):
+        for codes in ((0, 0), (0, 1), (1, 0), (1, 2)):
+            with self.subTest(codes=codes):
+                runner = Mock(side_effect=[completed(code, "erro" if code else "") for code in codes])
+                result = d.run_trace("example.com", (4, 6), runner, Mock(return_value=True))
+
+                self.assertEqual(result.status, d.STATUS_OK if 0 in codes else d.STATUS_ERROR)
+                self.assertEqual(tuple(item.details["returncode"] for item in result.evidence), codes)
+                self.assertEqual(result.details["families"], (4, 6))
+                self.assertEqual(runner.call_count, 2)
+                if 0 not in codes:
+                    self.assertEqual(result.summary, "Não foi possível concluir o traceroute devido a erro de execução.")
+
+    def test_trace_without_families_is_skipped(self):
+        runner, exists = Mock(), Mock()
+        result = d.run_trace("example.com", iter(()), runner, exists)
+
+        runner.assert_not_called()
+        exists.assert_not_called()
+        self.assertEqual(result.status, d.STATUS_SKIPPED)
+        self.assertEqual(result.summary, "Nenhum traceroute foi executado.")
+        self.assertEqual(result.evidence, ())
+        self.assertEqual(result.details["families"], ())
+
+
 if __name__ == "__main__":
     unittest.main()
