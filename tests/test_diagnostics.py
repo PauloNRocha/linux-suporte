@@ -62,6 +62,28 @@ class PingCoreTests(unittest.TestCase):
             "ping encerrou com código 2 sem mensagem adicional.",
         )
 
+    def test_summarize_ping_without_evidence_is_skipped(self):
+        for evidence in ([], (), iter(())):
+            with self.subTest(container=type(evidence).__name__):
+                result = d.summarize_ping("example.com", evidence)
+
+                self.assertEqual(result.status, d.STATUS_SKIPPED)
+                self.assertEqual(result.summary, "Nenhum teste de ping foi executado.")
+                self.assertEqual(result.evidence, ())
+                self.assertEqual(result.details, {"host": "example.com", "families": ()})
+
+    def test_run_ping_without_families_does_not_call_runner(self):
+        for families in ([], (), iter(())):
+            with self.subTest(container=type(families).__name__):
+                runner = Mock(side_effect=AssertionError("Ping não deve ser executado"))
+
+                result = d.run_ping("example.com", families, runner)
+
+                runner.assert_not_called()
+                self.assertEqual(result.status, d.STATUS_SKIPPED)
+                self.assertEqual(result.evidence, ())
+                self.assertEqual(result.details["families"], ())
+
     def test_summarize_ping_preserves_partial_success_rule(self):
         failed = d.DiagnosticEvidence("ping_ipv4", d.STATUS_FAIL, {"family": 4})
         succeeded = d.DiagnosticEvidence("ping_ipv6", d.STATUS_OK, {"family": 6})

@@ -98,6 +98,26 @@ O modelo inicial usa cinco estados:
 
 Nem todo diagnóstico precisa usar todos os estados desde o início. A distinção entre falha observada e erro de execução deve ser preservada para evitar conclusões incorretas em relatórios e fluxos guiados.
 
+### Contrato do Ping e do executor
+
+`ping_check(host, family, runner)` recebe um host já validado e família `4` ou `6`. O chamador mantém a responsabilidade pela validação, pela seleção de famílias e pelo consentimento para instalar dependências. O núcleo não instala pacotes nem solicita entrada.
+
+O contrato de `runner(args)` é pequeno e usa a biblioteca padrão:
+
+- recebe uma lista de argumentos, executada sem shell;
+- devolve `subprocess.CompletedProcess`, com `returncode` inteiro e `stderr` como texto ou `None` quando não houver mensagem;
+- preserva o código e a mensagem do processo, sem `check=True` transformar retornos não zero em exceção;
+- converte falhas locais `OSError`, como `FileNotFoundError` e `PermissionError`, em resultado com código `127` e `stderr` contendo o tipo e a mensagem original da exceção;
+- deixa interrupções e erros de programação propagarem. O núcleo não captura exceções do executor e não transforma falhas de contrato em conclusões de conectividade.
+
+O código `127` nas falhas locais é uma convenção do adaptador do projeto, não um retorno inventado do `iputils ping`. Na CLI, `_run_ping_command` e `run_command` já cumprem esse contrato. Um novo consumidor deve fornecer um adaptador equivalente; passar `subprocess.run` diretamente não garante captura de `stderr` nem conversão das exceções locais.
+
+A evidência de Ping interpreta retorno `0` como `ok`, `1` como `fail` e os demais como `error`. No erro, conserva a causa disponível em `details["error_message"]`. O agregado mantém sucesso parcial quando alguma família responde, sem descartar as evidências individuais.
+
+`summarize_ping` consolida evidências produzidas por `ping_check`. Sem evidências, retorna `skipped`, resumo “Nenhum teste de ping foi executado”, evidências vazias e nenhuma família. Da mesma forma, `run_ping` com iterável vazio de famílias retorna `skipped` e não chama o executor. Ausência de execução não é ausência de resposta. A CLI atual seleciona ao menos uma família e mantém seu fluxo.
+
+Referências: [Python — subprocess e CompletedProcess](https://docs.python.org/3/library/subprocess.html), [iputils ping — códigos de saída](https://manpages.debian.org/trixie/iputils-ping/ping.8.en.html#EXIT_STATUS).
+
 ## Direção planejada
 
 A estrutura abaixo representa a direção desejada e ainda não corresponde necessariamente a diretórios existentes:
