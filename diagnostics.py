@@ -38,15 +38,23 @@ def ping_check(host, family, runner):
         status = STATUS_FAIL
     else:
         status = STATUS_ERROR
+
+    details = {
+        "host": host,
+        "family": family,
+        "command": tuple(args),
+        "returncode": completed.returncode,
+    }
+    if status == STATUS_ERROR:
+        error_message = (getattr(completed, "stderr", None) or "").strip()
+        details["error_message"] = error_message or (
+            f"ping encerrou com código {completed.returncode} sem mensagem adicional."
+        )
+
     return DiagnosticEvidence(
         name=f"ping_ipv{family}",
         status=status,
-        details={
-            "host": host,
-            "family": family,
-            "command": tuple(args),
-            "returncode": completed.returncode,
-        },
+        details=details,
     )
 
 
