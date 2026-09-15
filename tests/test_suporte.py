@@ -237,7 +237,7 @@ class InformationTests(QuietTest):
         outputs = ["2: eth0 inet 192.0.2.2/24 scope global\n", "2: eth0 inet6 2001:db8::2/64 scope global\n", "default via 192.0.2.1 dev eth0\ndefault via 192.0.2.9 dev eth1\n", "default via fe80::1 dev eth0\n", ""]
         with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", side_effect=[completed(stdout=x) for x in outputs]) as run:
             s.info_rede()
-            self.assertEqual(run.call_args_list, [call(["ip", "-o", "-4", "addr", "show"], capture=True), call(["ip", "-o", "-6", "addr", "show"], capture=True), call(["ip", "-4", "route", "show", "default"], capture=True, quiet_error=True), call(["ip", "-6", "route", "show", "default"], capture=True, quiet_error=True), call(["resolvectl", "dns"])])
+            self.assertEqual(run.call_args_list, [call(["ip", "-o", "-4", "addr", "show"], capture=True), call(["ip", "-o", "-6", "addr", "show"], capture=True), call(["ip", "-4", "route", "show", "default"], capture=True, quiet_error=True), call(["ip", "-6", "route", "show", "default"], capture=True, quiet_error=True), call(["resolvectl", "dns")])
             for text in ("eth0: 192.0.2.2/24", "eth0: 2001:db8::2/64", "Gateway IPv4: 192.0.2.1", "Gateway IPv6: fe80::1"):
                 self.assertIn(text, self.out.getvalue())
             self.assertNotIn("192.0.2.9", self.out.getvalue())
@@ -412,7 +412,7 @@ class BashParityTests(unittest.TestCase):
     def test_launcher_from_other_directory_with_spaces(self):
         import shutil
         with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
-            for name in ("suporte.sh", "suporte.py"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py"):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
@@ -427,7 +427,7 @@ class BashParityTests(unittest.TestCase):
             repo = base / "repo com espaços"
             repo.mkdir()
             (repo / "legacy").mkdir()
-            for name in ("suporte.sh", "suporte.py", "legacy/suporte-v0.2.8.sh"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "legacy/suporte-v0.2.8.sh"):
                 shutil.copyfile(ROOT / name, repo / name)
             absolute = base / "absoluto"
             absolute.symlink_to(repo / "suporte.sh")
