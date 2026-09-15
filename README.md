@@ -2,7 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão atual: `v0.3.1` — núcleo estruturado inicial de diagnóstico e correções na classificação de erros do Ping.
+- Versão atual: `v0.3.2` — Traceroute estruturado e distinção entre Ping não executado e ausência de resposta.
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -77,7 +77,7 @@ O uso existente como biblioteca também permanece disponível:
 source suporte.sh
 ```
 
-Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` inicia o **Python v0.3.1**. Essa distinção é intencional para manter compatibilidade; novos consumidores Python podem importar `suporte` sem iniciar o programa ou registrar sinais.
+Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` inicia o **Python v0.3.2**. Essa distinção é intencional para manter compatibilidade; novos consumidores Python podem importar `suporte` sem iniciar o programa ou registrar sinais.
 
 ## Testes e paridade
 
@@ -115,9 +115,13 @@ Para manter a `main` estável, alterações devem ser feitas em branches própri
 
 Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
 
+## Mudanças da v0.3.2
+
+Na v0.3.2, o núcleo passou a distinguir Ping sem execução (`skipped`) e a produzir evidências estruturadas de Traceroute/tracepath. A CLI mantém comandos, seleção de famílias e fallback. A mensagem “Execução do traceroute concluída” descreve o término do comando; não confirma chegada ao destino. Os saltos continuam disponíveis no terminal. Veja o [histórico de mudanças](CHANGELOG.md) e os [contratos do núcleo](docs/ARQUITETURA.md).
+
 ## Limites preservados e ajustes pontuais
 
-- O sucesso de Ping/Traceroute segue o código de saída do programa externo. Em Ambos, basta uma família ter sucesso para a conclusão positiva, e as falhas individuais continuam visíveis.
+- No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, basta uma família ter esse resultado para o agregado positivo, e as falhas individuais continuam visíveis.
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
 - A classificação mantém octetos IPv4 decimais com zeros à esquerda, aceitos pelo Bash. O argumento original é preservado; prefira endereços sem zeros à esquerda para evitar diferenças de interpretação pelos binários do sistema.

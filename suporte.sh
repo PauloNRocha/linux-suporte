@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SUPORTE LINUX - Launcher v0.3.1
+# SUPORTE LINUX - Launcher v0.3.2
 # Autor: Paulo Rocha | Desenvolvimento: ChatGPT (OpenAI) / Codex | Licença: MIT
 
 # Compatibilidade da biblioteca Bash v0.2.8, sem modificar opções ou traps.
