@@ -28,21 +28,23 @@ class PingCoreTests(unittest.TestCase):
             ("ping", "-4", "-c", "4", "example.com"),
         )
 
-    def test_ping_check_records_failure_without_hiding_returncode(self):
-        evidence = d.ping_check("example.com", 6, Mock(return_value=completed(2)))
+    def test_ping_check_records_no_reply_as_failure(self):
+        evidence = d.ping_check("example.com", 6, Mock(return_value=completed(1)))
 
         self.assertEqual(evidence.status, d.STATUS_FAIL)
-        self.assertEqual(evidence.details["returncode"], 2)
+        self.assertEqual(evidence.details["returncode"], 1)
 
-    def test_ping_check_preserves_execution_error(self):
-        evidence = d.ping_check(
-            "example.com",
-            4,
-            Mock(return_value=completed(d.EXECUTION_ERROR_RETURN_CODE)),
-        )
+    def test_ping_check_classifies_other_exit_codes_as_errors(self):
+        for code in (2, 127):
+            with self.subTest(code=code):
+                evidence = d.ping_check(
+                    "example.com",
+                    4,
+                    Mock(return_value=completed(code)),
+                )
 
-        self.assertEqual(evidence.status, d.STATUS_ERROR)
-        self.assertEqual(evidence.details["returncode"], d.EXECUTION_ERROR_RETURN_CODE)
+                self.assertEqual(evidence.status, d.STATUS_ERROR)
+                self.assertEqual(evidence.details["returncode"], code)
 
     def test_summarize_ping_preserves_partial_success_rule(self):
         failed = d.DiagnosticEvidence("ping_ipv4", d.STATUS_FAIL, {"family": 4})
