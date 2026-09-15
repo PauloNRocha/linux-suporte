@@ -63,17 +63,30 @@ def has_cmd(command):
     return shutil.which(command) is not None
 
 
-def run_command(args, capture=False, quiet_error=False):
+def run_command(args, capture=False, quiet_error=False, capture_stderr=False):
     """Nunca interpreta argumentos como shell; falhas locais são recuperáveis."""
+    stderr_target = subprocess.PIPE if capture_stderr else (
+        subprocess.DEVNULL if quiet_error else None
+    )
     try:
-        return subprocess.run(
+        completed = subprocess.run(
             args, check=False, text=True, errors="replace",
             stdout=subprocess.PIPE if capture else None,
-            stderr=subprocess.DEVNULL if quiet_error else None,
+            stderr=stderr_target,
         )
     except OSError as exc:
+        error_message = f"{type(exc).__name__}: {exc}"
         err(f"Não foi possível executar '{args[0]}': {exc}")
-        return subprocess.CompletedProcess(args, 127, stdout="")
+        return subprocess.CompletedProcess(
+            args,
+            127,
+            stdout="" if capture else None,
+            stderr=error_message,
+        )
+    if capture_stderr and completed.stderr:
+        sys.stderr.write(completed.stderr)
+        sys.stderr.flush()
+    return completed
 
 
 def detect_pkg_manager():
@@ -204,6 +217,11 @@ def _run_trace(ipver, host):
     return False
 
 
+def _run_ping_command(args):
+    """Captura o erro para o resultado estruturado sem escondê-lo da CLI."""
+    return run_command(args, capture_stderr=True)
+
+
 def _network_test(trace=False):
     header("Teste de Traceroute" if trace else "Teste de Ping")
     if trace:
@@ -229,7 +247,7 @@ def _network_test(trace=False):
             trace_success = trace_success or result
         else:
             print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
-            evidence = diag.ping_check(host, family, run_command)
+            evidence = diag.ping_check(host, family, _run_ping_command)
             ping_evidence.append(evidence)
             result = evidence.status == diag.STATUS_OK
         if not result:
