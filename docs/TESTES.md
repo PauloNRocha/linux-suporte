@@ -35,6 +35,17 @@ A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercit
 
 Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
 
+### Regressões do contrato do núcleo
+
+Validação local adicional em 15/09/2026: **61 testes Python passaram**. As quatro novas verificações cobrem:
+
+- `test_summarize_ping_without_evidence_is_skipped`: lista, tupla e iterador vazios retornam `skipped`, sem evidências ou famílias;
+- `test_run_ping_without_families_does_not_call_runner`: ausência de famílias não executa comandos nem representa falta de resposta;
+- `test_ping_runner_preserves_process_status_and_error_evidence`: o adaptador real da CLI preserva os retornos `0`, `1`, `2` e `127` e as mensagens produzidas pelo processo;
+- `test_ping_runner_converts_local_errors_without_losing_the_cause`: `FileNotFoundError` e `PermissionError` simulados chegam ao resultado estruturado como `error`, com tipo e mensagem preservados.
+
+Os testes do adaptador substituem somente `subprocess.run` por mock; a passagem entre CLI e núcleo é exercitada. Não realizam instalação nem acesso à rede. A regra de sucesso parcial e a CLI continuam cobertas pela suíte existente.
+
 ### Matriz de paridade: v0.2.8 Bash versus v0.3.1 Python
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.

@@ -299,6 +299,45 @@ class RuntimeTests(QuietTest):
             self.assertIn(str(error), result.stderr)
             self.assertIn("Não foi possível executar", self.err.getvalue())
 
+    def test_ping_runner_preserves_process_status_and_error_evidence(self):
+        args = ["ping", "-4", "-c", "4", "example.com"]
+        cases = (
+            (0, None, s.diag.STATUS_OK),
+            (1, "", s.diag.STATUS_FAIL),
+            (2, "ping: falha temporária na resolução\n", s.diag.STATUS_ERROR),
+            (127, "ping: comando indisponível\n", s.diag.STATUS_ERROR),
+        )
+        for code, message, status in cases:
+            with self.subTest(code=code):
+                self.external.side_effect = None
+                self.external.return_value = completed(args, code, stderr=message)
+
+                evidence = s.diag.ping_check("example.com", 4, s._run_ping_command)
+
+                self.assertEqual(evidence.status, status)
+                self.assertEqual(evidence.details["returncode"], code)
+                if status == s.diag.STATUS_ERROR:
+                    self.assertEqual(evidence.details["error_message"], message.strip())
+                self.external.assert_called_with(
+                    args, check=False, text=True, errors="replace",
+                    stdout=None, stderr=subprocess.PIPE,
+                )
+
+    def test_ping_runner_converts_local_errors_without_losing_the_cause(self):
+        for error in (FileNotFoundError("ping ausente"), PermissionError("execução negada")):
+            with self.subTest(error=type(error).__name__):
+                self.external.side_effect = error
+
+                result = s.diag.run_ping("example.com", (4,), s._run_ping_command)
+
+                self.assertEqual(result.status, s.diag.STATUS_ERROR)
+                evidence = result.evidence[0]
+                self.assertEqual(evidence.status, s.diag.STATUS_ERROR)
+                self.assertEqual(evidence.details["returncode"], 127)
+                self.assertEqual(
+                    evidence.details["error_message"], f"{type(error).__name__}: {error}",
+                )
+
     def test_menu_exit_and_dispatch(self):
         for key in ("0", "q", "Q"):
             with patch.object(s, "ask", return_value=key):
