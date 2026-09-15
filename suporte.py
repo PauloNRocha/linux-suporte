@@ -14,6 +14,8 @@ import signal
 import subprocess
 import sys
 
+import diagnostics as diag
+
 VERSION = "0.3.0"
 
 
@@ -218,23 +220,32 @@ def _network_test(trace=False):
         err("Entrada inválida. Digite apenas domínio ou IP.")
         return
     families = {"1": (4,), "2": (6,), "3": (4, 6)}[choose_protocol(host)]
-    success = False
+    trace_success = False
+    ping_evidence = []
     for family in families:
         if trace:
             print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
             result = _run_trace(f"-{family}", host)
+            trace_success = trace_success or result
         else:
             print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
-            result = run_command(["ping", f"-{family}", "-c", "4", host]).returncode == 0
+            evidence = diag.ping_check(host, family, run_command)
+            ping_evidence.append(evidence)
+            result = evidence.status == diag.STATUS_OK
         if not result:
             action = "ao executar traceroute" if trace else "no ping"
             warn(f"Falha {action} IPv{family} para {host}")
-        success = success or result
-    if success:
-        ok("Traceroute concluído." if trace else "Teste de ping concluído com sucesso.")
+    if trace:
+        if trace_success:
+            ok("Traceroute concluído.")
+        else:
+            warn("Nenhum traceroute foi bem-sucedido. Verifique o host ou a conectividade.")
     else:
-        warn("Nenhum traceroute foi bem-sucedido. Verifique o host ou a conectividade." if trace
-             else "Nenhum ping obteve resposta. Verifique o host ou a conectividade.")
+        ping_result = diag.summarize_ping(host, ping_evidence)
+        if ping_result.status == diag.STATUS_OK:
+            ok(ping_result.summary)
+        else:
+            warn(ping_result.summary)
 
 
 def teste_ping():
