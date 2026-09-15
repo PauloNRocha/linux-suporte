@@ -8,13 +8,26 @@ Separar progressivamente a lógica de diagnóstico das interfaces de uso, manten
 
 ## Estrutura atual
 
+### `diagnostics.py`
+
+Primeiro módulo do núcleo de diagnóstico independente de interface. Atualmente contém:
+
+- modelo mínimo de resultado estruturado (`DiagnosticResult`);
+- evidências estruturadas (`DiagnosticEvidence`);
+- estados padronizados (`ok`, `warning`, `fail`, `error` e `skipped`);
+- execução de Ping por família IP;
+- consolidação do resultado de Ping preservando a regra de sucesso parcial.
+
+O módulo não imprime mensagens, não solicita entrada do usuário e não decide detalhes de apresentação da CLI.
+
 ### `suporte.py`
 
-Implementação principal em Python. Atualmente concentra:
+Implementação principal da interface CLI e das partes ainda não extraídas para o núcleo. Atualmente concentra:
 
 - validação e normalização de entradas;
 - detecção e instalação opcional de dependências;
-- execução de Ping e Traceroute;
+- apresentação e condução do Ping usando o resultado estruturado do núcleo;
+- execução de Traceroute;
 - coleta de informações de sistema e rede;
 - menu interativo da CLI;
 - tratamento de sinais e fluxo principal.
@@ -29,7 +42,7 @@ Contém a implementação Bash preservada como referência estável de compatibi
 
 ### `tests/`
 
-Contém testes Python e Bash, incluindo regressão, paridade com a implementação preservada, launcher, sinais e TTY.
+Contém testes Python e Bash, incluindo regressão, paridade com a implementação preservada, núcleo estruturado, launcher, sinais e TTY.
 
 ### `.github/workflows/`
 
@@ -71,6 +84,20 @@ A abstração de dependências e comandos deve considerar diferenças entre Debi
 
 A lógica deve permitir mocks e testes isolados. Diagnósticos de rede, instalações e alterações do sistema não devem ser executados durante testes unitários.
 
+## Resultados estruturados
+
+Diagnósticos extraídos para o núcleo devem retornar dados estruturados em vez de depender de texto impresso pela interface.
+
+O modelo inicial usa cinco estados:
+
+- `ok`: a verificação atingiu o resultado esperado;
+- `warning`: resultado utilizável que merece atenção;
+- `fail`: a verificação foi executada, mas a condição testada falhou;
+- `error`: a própria execução do diagnóstico não pôde ser concluída corretamente;
+- `skipped`: a verificação não foi executada.
+
+Nem todo diagnóstico precisa usar todos os estados desde o início. A distinção entre falha observada e erro de execução deve ser preservada para evitar conclusões incorretas em relatórios e fluxos guiados.
+
 ## Direção planejada
 
 A estrutura abaixo representa a direção desejada e ainda não corresponde necessariamente a diretórios existentes:
@@ -89,7 +116,7 @@ núcleo de diagnóstico
         └── GUI opcional
 ```
 
-O objetivo é que cada diagnóstico possua uma única implementação reutilizável.
+O objetivo é que cada diagnóstico possua uma única implementação reutilizável. A extração deve ser progressiva: comportamentos existentes são movidos para o núcleo sem exigir uma reescrita ampla da aplicação.
 
 ## Diagnóstico guiado
 
