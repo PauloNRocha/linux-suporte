@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.3.1)
+# SUPORTE LINUX - Ferramenta de diagnóstico (v0.3.2)
 # Autor: Paulo Rocha
 # Desenvolvimento: ChatGPT (OpenAI) / Codex
 # Licença: MIT
@@ -16,7 +16,7 @@ import sys
 
 import diagnostics as diag
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 
 
 def message(prefix, text, color, error=False):

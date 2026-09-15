@@ -2,7 +2,7 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
-## Não lançado
+## v0.3.2 - 2026-09-15
 
 ### Corrigido
 
@@ -21,7 +21,7 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 - Regressões para coleções vazias e integração do adaptador da CLI com o núcleo, sem rede ou instalações reais.
 - Testes da extração de Traceroute cobrem ambas as ferramentas/famílias, prioridade, ausência, retorno não zero sem fallback, sucesso parcial, causa original, retorno ao menu e o limite de não inferir chegada ao destino.
 
-Estas alterações afetam o contrato observável do núcleo e as mensagens finais do Traceroute e ficam registradas para avaliação na próxima versão de correção. A versão publicada permanece `v0.3.1`; não há mudança de requisitos, banner, launcher ou release nesta etapa.
+A v0.3.2 reúne as correções do contrato do núcleo e as mensagens mais precisas do Traceroute. Versão interna, cabeçalhos da aplicação e do launcher, README, roadmap e testes de versão foram alinhados. Os requisitos e os diagnósticos disponíveis permanecem os mesmos; o Bash histórico mantém sua versão v0.2.8.
 
 ## v0.3.1 - 2026-09-15
 
