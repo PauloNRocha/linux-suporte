@@ -7,8 +7,8 @@ from unittest.mock import Mock, call
 import diagnostics as d
 
 
-def completed(code=0):
-    return subprocess.CompletedProcess([], code)
+def completed(code=0, stderr=""):
+    return subprocess.CompletedProcess([], code, stderr=stderr)
 
 
 class PingCoreTests(unittest.TestCase):
@@ -23,6 +23,7 @@ class PingCoreTests(unittest.TestCase):
         self.assertEqual(evidence.details["host"], "example.com")
         self.assertEqual(evidence.details["family"], 4)
         self.assertEqual(evidence.details["returncode"], 0)
+        self.assertNotIn("error_message", evidence.details)
         self.assertEqual(
             evidence.details["command"],
             ("ping", "-4", "-c", "4", "example.com"),
@@ -33,18 +34,33 @@ class PingCoreTests(unittest.TestCase):
 
         self.assertEqual(evidence.status, d.STATUS_FAIL)
         self.assertEqual(evidence.details["returncode"], 1)
+        self.assertNotIn("error_message", evidence.details)
 
-    def test_ping_check_classifies_other_exit_codes_as_errors(self):
-        for code in (2, 127):
+    def test_ping_check_preserves_error_reason(self):
+        cases = (
+            (2, "ping: example.com: Temporary failure in name resolution"),
+            (127, "FileNotFoundError: [Errno 2] No such file or directory: 'ping'"),
+        )
+        for code, message in cases:
             with self.subTest(code=code):
                 evidence = d.ping_check(
                     "example.com",
                     4,
-                    Mock(return_value=completed(code)),
+                    Mock(return_value=completed(code, stderr=message)),
                 )
 
                 self.assertEqual(evidence.status, d.STATUS_ERROR)
                 self.assertEqual(evidence.details["returncode"], code)
+                self.assertEqual(evidence.details["error_message"], message)
+
+    def test_ping_check_has_fallback_reason_when_stderr_is_empty(self):
+        evidence = d.ping_check("example.com", 4, Mock(return_value=completed(2)))
+
+        self.assertEqual(evidence.status, d.STATUS_ERROR)
+        self.assertEqual(
+            evidence.details["error_message"],
+            "ping encerrou com código 2 sem mensagem adicional.",
+        )
 
     def test_summarize_ping_preserves_partial_success_rule(self):
         failed = d.DiagnosticEvidence("ping_ipv4", d.STATUS_FAIL, {"family": 4})
