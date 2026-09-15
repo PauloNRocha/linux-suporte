@@ -35,8 +35,8 @@ HOSTS = {
 }
 
 
-def completed(args=None, code=0, stdout=""):
-    return subprocess.CompletedProcess(args or [], code, stdout=stdout)
+def completed(args=None, code=0, stdout="", stderr=None):
+    return subprocess.CompletedProcess(args or [], code, stdout=stdout, stderr=stderr)
 
 
 class QuietTest(unittest.TestCase):
@@ -161,7 +161,7 @@ class DiagnosticTests(QuietTest):
         for host, answers, families in (("8.8.8.8", [], (4,)), ("::", [], (6,)), ("fe80::1%eth0", [], (6,)), ("https://[::1]:443/x", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
             with self.subTest(host=host, families=families), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run:
                 s.teste_ping()
-                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)]) for f in families])
+                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)], capture_stderr=True) for f in families])
 
     def test_trace_calls_and_precedence(self):
         for tool in ("traceroute", "tracepath"):
@@ -293,7 +293,10 @@ class RuntimeTests(QuietTest):
     def test_os_errors_recover(self):
         for error in (FileNotFoundError("ausente"), PermissionError("negado")):
             self.external.side_effect = error
-            self.assertEqual(s.run_command(["ping"], capture=True).returncode, 127)
+            result = s.run_command(["ping"], capture=True)
+            self.assertEqual(result.returncode, 127)
+            self.assertIn(type(error).__name__, result.stderr)
+            self.assertIn(str(error), result.stderr)
             self.assertIn("Não foi possível executar", self.err.getvalue())
 
     def test_menu_exit_and_dispatch(self):
