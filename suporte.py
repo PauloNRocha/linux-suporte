@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.3.2)
+# SUPORTE LINUX - Ferramenta de diagnóstico
 # Autor: Paulo Rocha
 # Desenvolvimento: ChatGPT (OpenAI) / Codex
 # Licença: MIT
@@ -16,7 +16,7 @@ import sys
 
 import diagnostics as diag
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 
 
 def message(prefix, text, color, error=False):
@@ -178,22 +178,42 @@ def is_ipv6_literal(address):
 
 
 def extrair_host(entrada):
-    host = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", entrada)
-    host = "".join(c for c in host if c.isprintable()).strip()
-    if "://" in host:
-        host = host.split("://", 1)[1]
-    host = re.split(r"[/?#]", host, maxsplit=1)[0]
-    host = host.rsplit("@", 1)[-1]
-    bracketed = re.fullmatch(r"\[([^]]+)\](?::[0-9]+)?", host)
-    if bracketed:
-        host = bracketed[1]
-    elif host.count(":") == 1 and re.fullmatch(r"[0-9]+", host.rsplit(":", 1)[1]):
-        host = host.rsplit(":", 1)[0]
-    host = host.strip()
-    # Mesmo com shell=False, um host começando com '-' seria uma opção.
-    if host.startswith("-"):
+    # Aceita sequências de tecla antes do endereço, sem juntar partes do host.
+    entrada = re.sub(r"^(?:\x1b\[[0-9;]*[A-Za-z])+", "", entrada.strip()).strip()
+    if not entrada.isprintable():
         return ""
-    return host if any(c.isalnum() for c in host) or is_ipv6_literal(host) else ""
+
+    endereco = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://", "", entrada, count=1)
+    authority = re.split(r"[/?#]", endereco, maxsplit=1)[0]
+    if any(c.isspace() for c in authority):
+        return ""
+
+    host = authority.rsplit("@", 1)[-1]
+    port = None
+    if host.startswith("["):
+        bracketed = re.fullmatch(r"\[([^]]+)\](?::([0-9]+))?", host)
+        if not bracketed or not is_ipv6_literal(bracketed[1]):
+            return ""
+        host, port = bracketed.groups()
+    elif host.count(":") == 1:
+        host, port = host.split(":", 1)
+
+    if port is not None:
+        if not re.fullmatch(r"[0-9]+", port):
+            return ""
+        # Limita a conversão para qualquer quantidade de zeros à esquerda.
+        digits = port.lstrip("0") or "0"
+        if len(digits) > 5 or int(digits) > 65535:
+            return ""
+
+    # Mesmo com shell=False, um host começando com '-' seria uma opção.
+    if host.startswith("-") or "[" in host or "]" in host:
+        return ""
+    if ":" in host:
+        return host if is_ipv6_literal(host) else ""
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", host) and not is_ipv4_literal(host):
+        return ""
+    return host if any(c.isalnum() for c in host) else ""
 
 
 def choose_protocol(host):

@@ -52,12 +52,28 @@ class QuietTest(unittest.TestCase):
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.3.2")
+        self.assertEqual(s.VERSION, "0.3.3")
 
     def test_host(self):
         for value, expected in HOSTS.items():
             with self.subTest(value=value):
                 self.assertEqual(s.extrair_host(value), expected)
+
+    def test_scheme_inside_path_or_query_does_not_change_destination(self):
+        for value in (
+            "srv.intra/https://outro.test",
+            "srv.intra?url=https://outro.test",
+            "https://srv.intra/https://outro.test",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), "srv.intra")
+
+    def test_preserves_internal_names_idn_fqdn_and_literal_spelling(self):
+        for value in ("a", "srv_1.intra", "ação.test", "exemplo.test.",
+                      "010.000.000.001", "fe80::1%eth0"):
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), value)
+        self.assertEqual(s.extrair_host("https://[fe80::1%eth0]:65535/"), "fe80::1%eth0")
 
     def test_ipv4(self):
         for value in VALID4 + INVALID4:
@@ -215,7 +231,12 @@ class DiagnosticTests(QuietTest):
 
     def test_invalid_input_no_command(self):
         for fn in (s.teste_ping, s.teste_traceroute):
-            for host in ("", "\x1b[A", "--help"):
+            for host in (
+                "", "\x1b[A", "--help", "srv interno", "srv\tintra",
+                "srv\x00intra", "srv\x1b[Aintra", "srv\nintra",
+                "999.1.1.1", "1::2::3", "[1::2::3]",
+                "[::1]:x", "[srv.intra]", "srv.intra:65536", "srv.intra:",
+            ):
                 with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", return_value=host), patch.object(s, "run_command") as run:
                     fn()
                     run.assert_not_called()
@@ -519,7 +540,7 @@ class BashParityTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.3.2", result.stdout)
+            self.assertIn("v0.3.3", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -546,7 +567,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.3.2", result.stdout)
+                    self.assertIn("v0.3.3", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM
