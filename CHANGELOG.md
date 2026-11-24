@@ -2,6 +2,19 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.3.3 - 2026-11-24
+
+### Corrigido
+
+- Ping e Traceroute preservam o host original quando outro esquema aparece no caminho ou na consulta da entrada.
+- Entradas com controles embutidos, espaços internos no endereço, IPs literais malformados ou portas inválidas são recusadas antes da execução. Hostnames internos, nomes internacionalizados e literais IPv6 com zone-id continuam aceitos.
+- A CLI Python aceita apenas IPv4 decimal convencional, inclusive quando embutido em IPv6. Grafias numéricas ambíguas são recusadas com orientação antes de Ping ou Traceroute. A referência Bash v0.2.8 conserva o comportamento histórico.
+
+### Validação e governança
+
+- CI verifica a sintaxe de cada script Bash e testa o mínimo declarado de Python 3.9, além de 3.11 e 3.14. A suíte Bash exige sucesso em todas as verificações de opções e traps após `source`.
+- Roadmap organizado por objetivos e dependências. Política de versionamento documentada no guia de contribuição.
+
 ## v0.3.2 - 2026-09-15
 
 ### Corrigido
@@ -55,7 +68,7 @@ A v0.3.2 reúne as correções do contrato do núcleo e as mensagens mais precis
 
 - Implementação principal migrada de Bash para Python 3.9+, em `suporte.py`, somente com biblioteca padrão e sem frameworks ou dependências via pip.
 - Mantidos menu, Ping, Traceroute, informações de sistema/rede, seleção de família, dependências opcionais, gerenciadores e fallbacks da v0.2.8.
-- Validação de IP usa `ipaddress`; uma normalização decimal dos octetos mantém a classificação de IPv4 com zeros à esquerda aceita pelo Bash, inclusive quando embutido em IPv6.
+- Na v0.3.0, a validação com `ipaddress` normalizava os octetos para preservar a classificação de IPv4 com zeros à esquerda do Bash, inclusive quando embutido em IPv6.
 - Comandos externos usam listas de argumentos com `subprocess.run`, sem shell.
 - `suporte.sh` passa a iniciar o Python, com erro claro quando `python3` está ausente. Ao ser carregado com `source`, continua oferecendo a biblioteca Bash v0.2.8.
 - README, contexto, créditos e roteiro de testes atualizados para a migração, sem implementar itens futuros do roadmap.

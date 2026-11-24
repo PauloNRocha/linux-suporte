@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SUPORTE LINUX - Ferramenta de diagnóstico (v0.3.2)
+# SUPORTE LINUX - Ferramenta de diagnóstico
 # Autor: Paulo Rocha
 # Desenvolvimento: ChatGPT (OpenAI) / Codex
 # Licença: MIT
@@ -13,10 +13,11 @@ import shutil
 import signal
 import subprocess
 import sys
+from urllib.parse import unquote
 
 import diagnostics as diag
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 
 
 def message(prefix, text, color, error=False):
@@ -148,17 +149,10 @@ def ensure_cmd(command, purpose):
     return False
 
 
-def _decimal_ipv4(address):
-    """Compatibilidade com os octetos decimais de 1–3 dígitos do Bash."""
-    if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}", address):
-        raise ValueError("IPv4 inválido")
-    return str(ipaddress.IPv4Address(".".join(str(int(x)) for x in address.split("."))))
-
-
 def is_ipv4_literal(address):
     try:
-        _decimal_ipv4(address)
-        return True
+        # Python 3.9.0–3.9.4 ainda aceitava zeros, mas não os inclui ao formatar.
+        return str(ipaddress.IPv4Address(address)) == address
     except ValueError:
         return False
 
@@ -167,33 +161,81 @@ def is_ipv6_literal(address):
     address, separator, zone = address.partition("%")
     if separator and (not zone or not all(c.isalnum() or c in "_.-" for c in zone)):
         return False
+    if "." in address and not is_ipv4_literal(address.rsplit(":", 1)[-1]):
+        return False
     try:
-        if "." in address:
-            prefix, colon, tail = address.rpartition(":")
-            address = prefix + colon + _decimal_ipv4(tail)
         ipaddress.IPv6Address(address)
         return True
     except ValueError:
         return False
 
 
-def extrair_host(entrada):
-    host = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", entrada)
-    host = "".join(c for c in host if c.isprintable()).strip()
-    if "://" in host:
-        host = host.split("://", 1)[1]
-    host = re.split(r"[/?#]", host, maxsplit=1)[0]
-    host = host.rsplit("@", 1)[-1]
-    bracketed = re.fullmatch(r"\[([^]]+)\](?::[0-9]+)?", host)
-    if bracketed:
-        host = bracketed[1]
-    elif host.count(":") == 1 and re.fullmatch(r"[0-9]+", host.rsplit(":", 1)[1]):
-        host = host.rsplit(":", 1)[0]
-    host = host.strip()
+def _looks_like_ipv4(host):
+    # Detecta também grafias que uma URL ou IDNA pode converter em números.
+    host = unquote(host)
+    if not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
+    parts = [part for part in host.split(".") if part]
+    return bool(parts) and all(re.fullmatch(r"[+-]?(?:[0-9]+|0[xX][0-9A-Fa-f]*)", part) for part in parts)
+
+
+def _parse_host(entrada):
+    invalid = "", "Entrada inválida. Digite apenas domínio ou IP."
+    invalid_ipv4 = "", (
+        "Endereço numérico inválido ou ambíguo. A entrada foi recusada e nenhum diagnóstico foi executado. "
+        "Use IPv4 em formato decimal com quatro octetos de 0 a 255 e sem zeros à esquerda, como 127.0.0.1."
+    )
+    # Aceita sequências de tecla antes do endereço, sem juntar partes do host.
+    entrada = re.sub(r"^(?:\x1b\[[0-9;]*[A-Za-z])+", "", entrada.strip()).strip()
+    if not entrada.isprintable():
+        return invalid
+
+    endereco = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://", "", entrada, count=1)
+    authority = re.split(r"[/?#]", endereco, maxsplit=1)[0]
+    if any(c.isspace() for c in authority):
+        return invalid
+
+    host = authority.rsplit("@", 1)[-1]
+    port = None
+    if host.startswith("["):
+        bracketed = re.fullmatch(r"\[([^]]+)\](?::([0-9]+))?", host)
+        if not bracketed or ":" not in bracketed[1]:
+            return invalid
+        host, port = bracketed.groups()
+    elif host.count(":") == 1:
+        host, port = host.split(":", 1)
+
+    if port is not None:
+        if not re.fullmatch(r"[0-9]+", port):
+            return invalid
+        # Limita a conversão para qualquer quantidade de zeros à esquerda.
+        digits = port.lstrip("0") or "0"
+        if len(digits) > 5 or int(digits) > 65535:
+            return invalid
+
+    if "[" in host or "]" in host:
+        return invalid
+    if ":" in host:
+        if is_ipv6_literal(host):
+            return host, ""
+        tail = host.partition("%")[0].rsplit(":", 1)[-1]
+        if "." in tail and not is_ipv4_literal(tail):
+            return invalid_ipv4
+        return invalid
+    if _looks_like_ipv4(host) and not is_ipv4_literal(host):
+        return invalid_ipv4
     # Mesmo com shell=False, um host começando com '-' seria uma opção.
     if host.startswith("-"):
-        return ""
-    return host if any(c.isalnum() for c in host) or is_ipv6_literal(host) else ""
+        return invalid
+    return (host, "") if any(c.isalnum() for c in host) else invalid
+
+
+def extrair_host(entrada):
+    """Retorna o host validado ou uma string vazia."""
+    return _parse_host(entrada)[0]
 
 
 def choose_protocol(host):
@@ -238,9 +280,9 @@ def _network_test(trace=False):
     elif not ensure_cmd("ping", "executar o teste de ping"):
         warn("Sem 'ping' não é possível realizar o teste.")
         return
-    host = extrair_host(ask("Digite o host para traceroute: " if trace else "Digite o host para testar: "))
-    if not host:
-        err("Entrada inválida. Digite apenas domínio ou IP.")
+    host, input_error = _parse_host(ask("Digite o host para traceroute: " if trace else "Digite o host para testar: "))
+    if input_error:
+        err(input_error)
         return
     families = {"1": (4,), "2": (6,), "3": (4, 6)}[choose_protocol(host)]
     trace_evidence = []

@@ -40,7 +40,9 @@ Na raiz do repositório:
 ```bash
 python3 -m py_compile diagnostics.py suporte.py tests/test_diagnostics.py tests/test_suporte.py
 python3 -m unittest discover -s tests -v
-bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
+bash -n suporte.sh &&
+bash -n legacy/suporte-v0.2.8.sh &&
+bash -n tests/test_suporte.sh
 bash tests/test_suporte.sh
 ```
 
@@ -81,9 +83,25 @@ Evite documentar funcionalidade como existente antes de ela estar implementada.
 
 ## Versionamento e changelog
 
-Mudanças em CI, documentação, organização do repositório e testes que não alteram o comportamento entregue ao usuário normalmente não exigem nova versão da aplicação.
+O Suporte Linux usa `MAJOR.MINOR.PATCH`, inspirado no [Versionamento Semântico 2.0.0](https://semver.org/lang/pt-BR/). Durante a fase 0.x, o projeto ainda está desenvolvendo seus contratos, mas deve documentar mudanças incompatíveis e orientar a migração. A versão acompanha a entrega revisada. O roadmap orienta prioridades e dependências.
 
-Mudanças funcionais, correções com impacto no comportamento, requisitos ou compatibilidade devem ser avaliadas para versionamento e registro no `CHANGELOG.md`.
+| Incremento | Quando aplicar |
+| --- | --- |
+| PATCH | Correções, estabilização e melhorias incrementais compatíveis com o uso pretendido |
+| MINOR | Novas funcionalidades e evoluções relevantes. Na fase 0.x, mudanças incompatíveis exigem revisão explícita e notas de migração |
+| MAJOR | Mudanças significativas de maturidade, arquitetura ou compatibilidade. A estabilização em 1.0.0 requer uma decisão explícita sobre os contratos públicos |
+
+Cada entrega funcional tem uma versão correspondente. Documentação, CI e testes que preservem o comportamento entregue dispensam incremento. Registre as alterações de comportamento no [changelog](CHANGELOG.md).
+
+A versão exibida pela aplicação vem de `VERSION` em `suporte.py`. O launcher delega a execução à aplicação Python. Documentação e testes podem referenciar a versão esperada para servir como conferência independente. Quando houver incremento, revise:
+
+- a constante e o banner da CLI;
+- o launcher, os cabeçalhos de código e as referências no README e na documentação técnica;
+- a nova entrada do changelog e os testes de versão;
+- metadados de distribuição, quando existirem;
+- a correspondência entre a versão e a futura tag/release, após revisão e aprovação.
+
+O Bash histórico mantém sua versão própria, 0.2.8. Tags e releases já publicadas são imutáveis. Um incremento preparado em branch ainda depende da revisão da engenharia antes de tag, release ou merge.
 
 ## Pull Requests
 

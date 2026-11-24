@@ -24,12 +24,14 @@ O módulo não imprime mensagens, não solicita entrada do usuário e não decid
 
 Implementação principal da interface CLI e das partes ainda não extraídas para o núcleo. Atualmente concentra:
 
-- validação e normalização de entradas;
+- extração e validação de destinos;
 - detecção e instalação opcional de dependências;
 - apresentação e condução de Ping e Traceroute usando os resultados estruturados do núcleo;
 - coleta de informações de sistema e rede;
 - menu interativo da CLI;
 - tratamento de sinais e fluxo principal.
+
+A CLI valida o destino extraído antes da seleção do protocolo. Para IPv4, exige quatro octetos decimais de 0 a 255, sem zeros à esquerda, inclusive na parte IPv4 de um IPv6. Grafias numéricas ambíguas são recusadas antes de chegar ao núcleo ou ao resolvedor. O núcleo recebe o host validado, com a grafia original, e continua independente da CLI.
 
 ### `suporte.sh`
 
@@ -187,7 +189,7 @@ Quando houver exportação compartilhável, deve ser possível sanitizar dados q
 
 ## Evolução visual da CLI
 
-Decisão de direção registrada em 15/09/2026: adotar como referência visual o protótipo de terminal apresentado pelo mantenedor, com evolução incremental. Esta seção descreve trabalho planejado; a v0.3.2 ainda utiliza o menu e a apresentação atuais.
+Decisão de direção registrada em 15/09/2026: adotar como referência visual o protótipo de terminal apresentado pelo mantenedor, com evolução incremental. Esta seção descreve trabalho planejado. A apresentação atual utiliza um menu numerado.
 
 A referência organiza a tela em cabeçalho com nome e versão, menu numerado com destaque, parâmetros do teste, saída técnica, resumo e rodapé de atalhos. É uma orientação de hierarquia e legibilidade; não exige reproduzir exatamente a arte, as dimensões, os textos ou os recursos ilustrados no protótipo.
 
@@ -217,7 +219,7 @@ A apresentação deve respeitar os limites de cada evidência:
 
 Navegação por setas, campos editáveis e seletores visuais de protocolo ficam para avaliação posterior, sem versão definida. Não há escolha de biblioteca de interface de terminal nesta decisão. Qualquer adoção deve justificar a necessidade, preservar o uso simples em SSH e ambientes mínimos e evitar um framework genérico sem benefício concreto.
 
-Os marcos previstos estão no [roadmap](../ROADMAP.md). A interface gráfica opcional continua sendo uma direção separada.
+As prioridades e dependências estão no [roadmap](../ROADMAP.md). A interface gráfica opcional continua sendo uma direção separada.
 
 ## Interface gráfica
 

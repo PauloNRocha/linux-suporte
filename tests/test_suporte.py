@@ -13,15 +13,32 @@ from unittest.mock import call, patch
 import suporte as s
 
 ROOT = Path(__file__).resolve().parents[1]
-VALID4 = ("8.8.8.8", "192.168.1.1", "0.0.0.0", "255.255.255.255", "001.002.003.004")
-INVALID4 = ("999.1.1.1", "example.com", "1.2.3", "1.2.3.4.5", "-1.2.3.4", "1234.2.3.4")
+VALID4 = ("8.8.8.8", "127.0.0.1", "192.168.1.1", "10.0.0.1", "0.0.0.0", "255.255.255.255")
+INVALID4 = ("999.1.1.1", "256.0.0.1", "example.com", "1.2.3", "1.2.3.4.5", "-1.2.3.4", "1234.2.3.4")
 VALID6 = ("2001:db8::1", "::1", "::", "fe80::1%eth0", "::ffff:192.168.1.1",
           "2001:db8:0:1:1:1:1:1", "fe80::1%2", "fe80::1%enp0s3.10",
-          "::ffff:001.002.003.004")
+          "::ffff:127.0.0.1")
 INVALID6 = ("8.8.8.8", "1::2::3", "12345::1", "de:ad:be:ef:00:01", "2001:db8:::1",
             "gggg::1", "2001:db8:192.0.2.1", "::ffff:999.1.1.1", "fe80::1%",
             "fe80::1%eth0%bad", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7:8:",
             "fe80::1%eth/0", "fe80::1%eth 0")
+NUMERIC_IPV4 = (
+    "001.002.003.004", "010.000.000.001", "010.000.000.009", "0177.0.0.1",
+    "127.1", "127.0.1", "2130706433", "4294967296", "0x7f000001", "0x", "0x7f.01",
+    "0X7F.0.0.0x1", "256.0.0.1", "1.2.3.4.5", "1..2", "+127.1", "-127.1", "7",
+    "127.1.", "127.0.0.1.", "１２７。１",
+)
+INVALID_IPV4_IN_IPV6 = (
+    "::ffff:001.002.003.004", "::ffff:010.000.000.001", "::ffff:0177.0.0.1",
+    "::ffff:0x7f.0.0.1", "::ffff:127.1", "::ffff:2130706433", "::ffff:256.0.0.1",
+)
+NUMERIC_URLS = (
+    "https://127.1:443/path?host=example.com",
+    "http://user:pass@0x7f000001:80/",
+    "https://%31%32%37%2e1/",
+    "https://[::ffff:010.000.000.001%eth0]:65535/",
+    "010.000.000.001:0",
+)
 HOSTS = {
     "8.8.8.8": "8.8.8.8", "8.8.8.8:53": "8.8.8.8",
     "https://uol.com.br/games?a=1#x": "uol.com.br",
@@ -52,17 +69,54 @@ class QuietTest(unittest.TestCase):
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.3.2")
+        self.assertEqual(s.VERSION, "0.3.3")
 
     def test_host(self):
         for value, expected in HOSTS.items():
             with self.subTest(value=value):
                 self.assertEqual(s.extrair_host(value), expected)
 
+    def test_scheme_inside_path_or_query_does_not_change_destination(self):
+        for value in (
+            "srv.intra/https://outro.test",
+            "srv.intra?url=https://outro.test",
+            "https://srv.intra/https://outro.test",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), "srv.intra")
+
+    def test_preserves_internal_names_idn_fqdn_and_literal_spelling(self):
+        for value in ("a", "srv_1.intra", "ação.test", "exemplo.test.",
+                      "host-127", "127.intra.", "1.2.intra", "0x7f.lab", "nó27.42",
+                      "42.ação.test", "fe80::1%eth0", "::ffff:7f00:1"):
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), value)
+        self.assertEqual(s.extrair_host("https://127.0.0.1:0/"), "127.0.0.1")
+        self.assertEqual(s.extrair_host("https://[::ffff:127.0.0.1]:443/"), "::ffff:127.0.0.1")
+        self.assertEqual(s.extrair_host("https://[fe80::1%eth0]:65535/"), "fe80::1%eth0")
+
+    def test_rejects_noncanonical_numeric_ipv4(self):
+        for value in NUMERIC_IPV4:
+            with self.subTest(value=value):
+                self.assertFalse(s.is_ipv4_literal(value))
+                self.assertEqual(s.extrair_host(value), "")
+
+    def test_rejects_invalid_ipv4_tails_and_numeric_urls(self):
+        for value in INVALID_IPV4_IN_IPV6:
+            with self.subTest(value=value):
+                self.assertFalse(s.is_ipv6_literal(value))
+                self.assertEqual(s.extrair_host(value), "")
+        for value in NUMERIC_URLS:
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), "")
+
     def test_ipv4(self):
         for value in VALID4 + INVALID4:
             with self.subTest(value=value):
                 self.assertEqual(s.is_ipv4_literal(value), value in VALID4)
+        for value in VALID4:
+            with self.subTest(value=value):
+                self.assertEqual(s.extrair_host(value), value)
 
     def test_ipv6(self):
         for value in VALID6 + INVALID6:
@@ -215,10 +269,34 @@ class DiagnosticTests(QuietTest):
 
     def test_invalid_input_no_command(self):
         for fn in (s.teste_ping, s.teste_traceroute):
-            for host in ("", "\x1b[A", "--help"):
+            for host in (
+                "", "\x1b[A", "--help", "srv interno", "srv\tintra",
+                "srv\x00intra", "srv\x1b[Aintra", "srv\nintra",
+                "999.1.1.1", "1::2::3", "[1::2::3]",
+                "[::1]:x", "[srv.intra]", "srv.intra:65536", "srv.intra:",
+            ):
                 with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", return_value=host), patch.object(s, "run_command") as run:
                     fn()
                     run.assert_not_called()
+
+    def test_ambiguous_ipv4_returns_to_menu_without_diagnostics(self):
+        for option in ("1", "2"):
+            for host in (*NUMERIC_IPV4, *NUMERIC_URLS, "::ffff:010.000.000.001"):
+                self.out.seek(0)
+                self.out.truncate()
+                self.err.seek(0)
+                self.err.truncate()
+                with self.subTest(option=option, host=host), contextlib.ExitStack() as stack:
+                    stack.enter_context(patch.object(s, "has_cmd", return_value=True))
+                    ask = stack.enter_context(patch.object(s, "ask", side_effect=[option, host, "", "q"]))
+                    choose = stack.enter_context(patch.object(s, "choose_protocol", return_value="1"))
+                    self.assertEqual(s.main(), 0)
+                    choose.assert_not_called()
+                    self.external.assert_not_called()
+                    self.assertIn("IPv4 em formato decimal", self.err.getvalue())
+                    self.assertIn("nenhum diagnóstico foi executado", self.err.getvalue())
+                    self.assertEqual(self.out.getvalue().count("Escolha uma opção:"), 2)
+                    self.assertIn("voltar ao menu", ask.call_args_list[2].args[0])
 
     def test_partial_and_total_failures(self):
         for fn in (s.teste_ping, s.teste_traceroute):
@@ -471,6 +549,17 @@ class BashParityTests(unittest.TestCase):
                 with self.subTest(fn=fn, value=value):
                     self.assertEqual(getattr(s, fn)(value), self.bash(fn, value).returncode == 0)
 
+    def test_intentional_numeric_ipv4_differences_from_bash(self):
+        for value, validator in (("010.000.000.001", "is_ipv4_literal"),
+                                 ("::ffff:010.000.000.001", "is_ipv6_literal")):
+            with self.subTest(value=value):
+                self.assertEqual(self.bash(validator, value).returncode, 0)
+                self.assertFalse(getattr(s, validator)(value))
+        for value in ("010.000.000.001", "::ffff:010.000.000.001", "127.1", "0x7f000001"):
+            with self.subTest(value=value):
+                self.assertEqual(self.bash("extrair_host", value).stdout.rstrip("\n"), value)
+                self.assertEqual(s.extrair_host(value), "")
+
     def test_diagnostic_arguments_against_bash(self):
         # Funções Bash substituem os binários; nenhum pacote ou rede é acessado.
         code = r'''source "$1"
@@ -519,7 +608,7 @@ class BashParityTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.3.2", result.stdout)
+            self.assertIn("v0.3.3", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -546,7 +635,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.3.2", result.stdout)
+                    self.assertIn("v0.3.3", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM

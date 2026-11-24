@@ -84,11 +84,11 @@ if bash -c '
   trap ":" TERM
   before_int=$(trap -p INT)
   before_term=$(trap -p TERM)
-  source "$1"
-  [[ $- != *e* ]]
-  [[ $- != *u* ]]
-  [[ "$(set -o | awk '\''$1 == "pipefail" {print $2}'\'')" == "off" ]]
-  [[ "$(trap -p INT)" == "$before_int" ]]
+  source "$1" &&
+  [[ $- != *e* ]] &&
+  [[ $- != *u* ]] &&
+  [[ "$(set -o | awk '\''$1 == "pipefail" {print $2}'\'')" == "off" ]] &&
+  [[ "$(trap -p INT)" == "$before_int" ]] &&
   [[ "$(trap -p TERM)" == "$before_term" ]]
 ' _ "$SCRIPT"; then
   pass "source preserva opções e traps do shell chamador"
