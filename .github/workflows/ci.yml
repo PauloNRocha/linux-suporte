@@ -41,7 +41,7 @@ jobs:
         run: python --version
 
       - name: Compilar arquivos Python
-        run: python -m py_compile diagnostics.py suporte.py tests/test_diagnostics.py tests/test_suporte.py
+        run: python -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_diagnostics.py tests/test_suporte.py
 
       - name: Executar testes Python
         run: python -m unittest discover -s tests -v
