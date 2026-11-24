@@ -22,7 +22,7 @@ Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramen
 - Preservar testes individuais mesmo quando existirem fluxos automatizados mais completos.
 - Permitir aprofundar uma categoria sem obrigar o usuário a executar um diagnóstico completo.
 
-## Funcionalidades publicadas na v0.3.2
+## Funcionalidades publicadas até a v0.3.3
 
 A implementação principal está em Python, com compatibilidade preservada com a referência Bash v0.2.8. O projeto já possui:
 
@@ -30,17 +30,18 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - resultados e evidências estruturados para Ping, distinguindo sucesso, ausência de resposta, erro e teste não executado;
 - Traceroute/tracepath integrado ao núcleo estruturado, com fallback por ausência e evidências de execução, sem inferir chegada ao destino;
 - informações de sistema e rede;
-- validação de entradas e tratamento de dependências;
-- testes automatizados Python e Bash;
-- CI com GitHub Actions;
+- validação de destinos em URLs, com IPv4 decimal convencional também em endereços IPv6 com parte IPv4;
+- tratamento de dependências e instalação opcional mediante consentimento;
+- testes automatizados Python e Bash, com validação individual da sintaxe dos scripts;
+- CI com GitHub Actions em Python 3.9, 3.11 e 3.14 e verificação do launcher com ShellCheck;
 - launcher Bash e referência legada preservada.
 
 ## Prioridades e dependências
 
 | Prioridade | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Imediata | Estabilizar a aplicação e o processo de entrega | Regressões reproduzíveis, compatibilidade e CI confiável |
-| Próxima | Evoluir o núcleo e melhorar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
+| Próxima | Melhorar o executor de comandos | Limites por diagnóstico, cancelamento, sinais, processos descendentes e saídas parciais |
+| Após a revisão do executor | Evoluir o núcleo e melhorar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
 | Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
 | Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
 | Conforme necessidade de distribuição | Simplificar instalação e ampliar homologação | Matriz real de distribuições e requisitos documentados |

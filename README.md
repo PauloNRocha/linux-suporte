@@ -2,7 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão da árvore de desenvolvimento: `v0.3.3` — estabilização da entrada de destinos e da validação Bash.
+- Versão publicada `v0.3.3` — estabilização da entrada de destinos e da validação Bash. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.3.3).
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 

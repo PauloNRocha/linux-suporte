@@ -74,7 +74,7 @@ Na extração do Traceroute na v0.3.2, os testes automatizados simularam os coma
 
 ### Validação da Etapa 01
 
-Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. O commit `73e6bfe`, antes da revisão do IPv4, passou em 74 testes Python e 36 verificações Bash. Após a correção, a candidata v0.3.3 passou em 78 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas numéricas ambíguas antes da seleção do protocolo e da execução de Ping ou Traceroute.
+Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. O commit `73e6bfe`, antes da revisão do IPv4, passou em 74 testes Python e 36 verificações Bash. Após a correção, a v0.3.3 passou em 78 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas numéricas ambíguas antes da seleção do protocolo e da execução de Ping ou Traceroute.
 
 Também foram executados Ping e Traceroute reais por loopback IPv4 e IPv6 via launcher. Os fluxos de instalação foram cobertos por mocks. O teste de loopback cobre a execução local e o retorno ao menu.
 
