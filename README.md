@@ -96,7 +96,7 @@ O repositório também usa GitHub Actions. Todo Pull Request direcionado à `mai
 - Bash: validação de sintaxe e suíte de regressão preservada;
 - ShellCheck no launcher `suporte.sh`.
 
-O CI cobre o mínimo declarado e duas versões posteriores. Python 3.9 chegou ao fim do suporte upstream. Em novos ambientes, prefira o Python mantido pelo fornecedor da distribuição. Veja o [parecer de compatibilidade](docs/TESTES.md#compatibilidade-com-python).
+O CI verifica a compatibilidade da aplicação com o mínimo declarado e duas versões posteriores. O suporte upstream do Python 3.9 terminou. Use um interpretador que ainda receba atualizações de segurança, seja do projeto Python ou do fornecedor da distribuição. Veja o [parecer de compatibilidade](docs/TESTES.md#compatibilidade-com-python).
 
 Veja a [matriz de paridade e o roteiro de validação manual](docs/TESTES.md). Os testes passaram localmente com Python 3.12.3. O usuário relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
 
@@ -124,7 +124,8 @@ A extração de destinos preserva o host quando o caminho ou a consulta contêm 
 - No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, basta uma família ter esse resultado para o agregado positivo, e as falhas individuais continuam visíveis.
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
-- IPv4 com zeros à esquerda continua aceito por compatibilidade. Os comandos recebem a escrita original e podem interpretá-la de forma diferente. Para indicar um IPv4 decimal, use octetos sem zeros à esquerda.
+- Em Ping e Traceroute, use IPv4 com quatro octetos decimais de 0 a 255, sem zeros à esquerda, como `127.0.0.1`. Essa regra também vale para a parte IPv4 de um endereço como `::ffff:127.0.0.1`. A CLI Python recusa formatos abreviados, inteiros, octais, hexadecimais e mistos antes do diagnóstico. A biblioteca Bash histórica conserva suas regras originais.
+- Nomes como `host-27`, `127.intra.` e `42.ação.test` continuam aceitos pelo parser. Um nome exclusivamente numérico como `127` pode ser interpretado como IP. Para esse host, use o nome completo com um sufixo inequívoco, como `127.intra`, se estiver configurado, ou informe o IP decimal convencional.
 - O parser agora aceita `::` de ponta a ponta e rejeita hosts iniciados por `-`, evitando que virem opções de comandos. As diferenças estão detalhadas em [docs/TESTES.md](docs/TESTES.md).
 
 ## Créditos

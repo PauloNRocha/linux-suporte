@@ -74,7 +74,7 @@ Na extração do Traceroute na v0.3.2, os testes automatizados simularam os coma
 
 ### Validação da Etapa 01
 
-Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. A v0.3.3 passou em 74 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas ambíguas antes de executar comandos.
+Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. O commit `73e6bfe`, antes da revisão do IPv4, passou em 74 testes Python e 36 verificações Bash. Após a correção, a candidata v0.3.3 passou em 78 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas numéricas ambíguas antes da seleção do protocolo e da execução de Ping ou Traceroute.
 
 Também foram executados Ping e Traceroute reais por loopback IPv4 e IPv6 via launcher. Os fluxos de instalação foram cobertos por mocks. O teste de loopback cobre a execução local e o retorno ao menu.
 
@@ -82,7 +82,7 @@ Em cópias temporárias, a invocação antiga de `bash -n` só detectou erro no 
 
 ### Compatibilidade com Python
 
-O mínimo declarado continua em 3.9. A suíte passou em CPython 3.9.25 em Ubuntu, o que verifica o comportamento coberto, sem equivaler a homologação das distribuições. Em novembro de 2026, 3.9 e 3.10 estão fora do suporte upstream. Os ramos 3.11 a 3.13 recebem correções de segurança e 3.14 a 3.15 recebem correções de manutenção. O suporte dos fornecedores tem calendário próprio. [Ciclo oficial do CPython](https://devguide.python.org/versions/).
+O mínimo declarado continua em 3.9 para atender ao RHEL 9 e a ambientes mais antigos. A suíte em CPython 3.9.25 verifica a compatibilidade da aplicação nos cenários cobertos. O suporte upstream de 3.9 e 3.10 terminou. Fornecedores seguem seu próprio ciclo e podem continuar distribuindo correções, como no caso do Python 3.9 do RHEL 9. Em operação, use um interpretador com manutenção de segurança ativa. [Ciclo oficial do CPython](https://devguide.python.org/versions/) · [Ciclo dos componentes do RHEL](https://access.redhat.com/support/policy/updates/rhel-app-streams-life-cycle).
 
 | Exemplos de distribuição | Python disponível |
 | --- | --- |
@@ -91,7 +91,7 @@ O mínimo declarado continua em 3.9. A suíte passou em CPython 3.9.25 em Ubuntu
 | RHEL 9 e 10 | [3.9 no RHEL 9](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/installing_and_using_dynamic_programming_languages/installing_and_using_dynamic_programming_languages), com 3.11 e 3.12 opcionais em versões posteriores, e [3.12 no RHEL 10](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html-single/10.0_release_notes/index) |
 | Fedora e Arch | [Fedora oferece Python 3.14](https://packages.fedoraproject.org/pkgs/python3.14/python3.14/), e o catálogo [Arch Core](https://archlinux.org/packages/core/x86_64/python/) lista 3.14 no período consultado |
 
-Recomendação para decisão futura da engenharia: considerar 3.11 como piso com suporte upstream se a instalação de um interpretador alternativo em Ubuntu 22.04 e RHEL 9 for aceitável. Sem essa decisão, manter 3.9 na matriz junto de 3.11 e 3.14. A recomendação é adicionar 3.15 à matriz quando a equipe decidir adotar esse ramo e verificar a disponibilidade no runner. A versão do Python usada no CI não determina a cobertura dos binários de cada distribuição.
+A matriz cobre 3.9, 3.11 e 3.14. A homologação dos binários de diagnóstico continua específica de cada distribuição.
 
 No CI, o job de Python 3.9 usa `ubuntu-24.04`, que tem um artefato compatível no `setup-python`. Os jobs de 3.11 e 3.14 usam `ubuntu-latest`. [Manifesto de versões do GitHub Actions](https://github.com/actions/python-versions/blob/main/versions-manifest.json).
 
@@ -106,10 +106,11 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes es
 | Extração de host | Remove esquema, usuário, caminho, query, fragmento e espaços externos | Mesmos formatos válidos. Esquema reconhecido só no início. Entradas ambíguas são recusadas | `test_host`, `test_parser_against_bash`, `test_scheme_inside_path_or_query_does_not_change_destination`, `test_invalid_input_no_command` | Passou |
 | Host/IPv4 com porta | Descarta porta numérica | Igual | `test_host`, `test_parser_against_bash` | Passou |
 | IPv6 puro e entre colchetes | Preserva IPv6 puro; retira colchetes e porta | Igual | `test_host`, `test_ping_calls` | Passou |
-| IPv4 literal | Quatro octetos decimais; valida faixa; aceita zeros à esquerda | Normaliza só para validação com `ipaddress`; mantém argumento original | `test_ipv4`, `test_ip_classification_against_bash` | Passou |
+| IPv4 literal | Quatro octetos, valida faixa e aceita alguns zeros à esquerda | Quatro octetos decimais, em faixa e sem zeros excedentes à esquerda | `test_ipv4`, `test_ip_classification_against_bash`, `test_intentional_numeric_ipv4_differences_from_bash` | Passou, com diferença intencional |
+| IPv4 em grafia não convencional | O parser pode encaminhar formas abreviadas, hexadecimais ou com zeros à esquerda | Recusa antes de selecionar a família ou executar o diagnóstico, inclusive em URLs e com porta | `test_rejects_noncanonical_numeric_ipv4`, `test_ambiguous_ipv4_returns_to_menu_without_diagnostics` | Passou, com diferença intencional |
 | IPv6 válido | Comprimido, completo e loopback | `ipaddress.IPv6Address` | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
 | IPv6 inválido | Rejeita regressões estruturais conhecidas | Rejeita os mesmos casos obrigatórios | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
-| IPv4 embutido | Cauda IPv4 válida ocupa dois grupos | Validação delegada a `ipaddress` após normalização decimal | `test_ipv6`, `test_ip_classification_against_bash` | Passou |
+| IPv4 embutido | Cauda IPv4 ocupa dois grupos e pode aceitar zeros à esquerda | Cauda IPv4 decimal convencional, com validação estrutural de IPv6 por `ipaddress` | `test_ipv6`, `test_rejects_invalid_ipv4_tails_and_numeric_urls`, `test_intentional_numeric_ipv4_differences_from_bash` | Passou, com diferença intencional |
 | Zone-id | Único, não vazio, alfanumérico ou `_.-` | Mesma regra; repassado ao comando | `test_ipv6`, `test_auto_protocol`, `test_ping_calls` | Passou |
 | IPv6 `::` | Validador aceita, mas extração descartava | Aceito no parser e seleciona IPv6 | `test_unspecified_and_option_injection`, `test_ping_calls` | Passou; correção intencional |
 | Protocolo automático | Literal dispensa pergunta; inválido não é IPv6 automático | Igual | `test_auto_protocol`, `test_protocol_choices_default_retry_and_invalid_ipv6` | Passou |
@@ -141,7 +142,7 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes es
 3. EOF encerra com código 0. A pausa usa o mesmo `ask` que as demais perguntas, evitando consumo inesperado do stdin quando há TTY controlador. Ctrl+C e SIGTERM continuam com código 130.
 4. A limpeza de tela ocorre somente em TTY. Cores seguem o stream correspondente (stdout/stderr). Avisos adicionais cobrem falhas de `free`, listagem de endereços e `resolvectl`.
 5. Instalação requer o mesmo consentimento e mantém os mesmos comandos. Não foram executadas instalações reais. Os comandos são encontrados pelo PATH do ambiente, como no Bash; execute o checkout e use PATH de confiança, especialmente se autorizar sudo.
-6. A validação estrutural é delegada a `ipaddress`; formas malformadas eventualmente toleradas pelo parser manual não são uma sintaxe de IP suportada. Os casos obrigatórios e a compatibilidade decimal de zeros à esquerda estão testados. O argumento original é mantido e a interpretação final depende dos binários externos.
+6. A estrutura IP é validada com `ipaddress`. A CLI exige a grafia decimal convencional para IPv4, inclusive dentro de IPv6. Formas numéricas inválidas ou ambíguas são recusadas em vez de serem tratadas como hostnames. Para um nome curto exclusivamente numérico, use o nome completo com sufixo inequívoco, como `127.intra.`, se estiver configurado, ou informe o IPv4 convencional.
 7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.3. Não há tradução das funções Bash para chamadas Python dentro do shell.
 8. Desde a v0.3.1, o Ping classifica `returncode 1` como ausência de resposta (`fail`) e outros retornos como erro (`error`), preservando a mensagem disponível em `stderr` ou a exceção local do processo.
 9. Na v0.3.2, baterias vazias de Ping/Traceroute retornam `skipped`. Traceroute registra execução e causa do erro; código zero não confirma chegada ao destino.
@@ -152,10 +153,11 @@ O teste `test_launcher_symlinks` reproduziu a falha do review do PR #3 antes da 
 
 ### Pesquisa que orientou a implementação
 
-A estratégia inicial era manter um arquivo Python, usar biblioteca padrão e preservar os comandos da v0.2.8. A consulta oficial confirmou esse caminho e identificou a diferença de zeros à esquerda de IPv4, tratada por normalização apenas na validação. A validação IPv6 não foi reimplementada manualmente.
+A estratégia inicial manteve a biblioteca padrão e os comandos da v0.2.8. A revisão da v0.3.3 reproduziu interpretações distintas com `socket.getaddrinfo()` e `AI_NUMERICHOST`, sem consultar DNS. A validação recusa as grafias alternativas também quando aparecem no host de uma URL. A comparação entre a entrada e a grafia produzida por `ipaddress` mantém a regra de zeros à esquerda mesmo em CPython anterior a 3.9.5.
 
 - [GNU Coreutils: readlink](https://www.gnu.org/software/coreutils/manual/html_node/readlink-invocation.html): resolução de links com `-e`, exigindo caminho existente.
 - [Python: ipaddress](https://docs.python.org/3/library/ipaddress.html): validação de endereços, IPv6 e regra de zeros à esquerda.
+- [Linux: inet_aton](https://man7.org/linux/man-pages/man3/inet_aton.3.html) e [inet_pton](https://man7.org/linux/man-pages/man3/inet_pton.3.html): diferenças entre grafias numéricas legadas e IPv4 decimal convencional.
 - [Python: subprocess](https://docs.python.org/3/library/subprocess.html): execução com argumentos separados e códigos de retorno.
 - [Python: unittest.mock](https://docs.python.org/3/library/unittest.mock.html): isolamento de comandos externos e fluxos de instalação.
 
@@ -260,6 +262,8 @@ Devem ser rejeitados como IPv6 literal:
 - `2001:db8:::1`
 - `gggg::1`
 - `::ffff:999.1.1.1`
+- `::ffff:010.000.000.001`
+- `::ffff:127.1`
 - `fe80::1%`
 - `fe80::1%eth0%bad`
 - `1:2:3:4:5:6:7:8:9`
