@@ -91,6 +91,8 @@ O mínimo declarado continua em 3.9. A suíte passou em CPython 3.9.25 em Ubuntu
 
 Recomendação para decisão futura da engenharia: considerar 3.11 como piso com suporte upstream se a instalação de um interpretador alternativo em Ubuntu 22.04 e RHEL 9 for aceitável. Sem essa decisão, manter 3.9 na matriz junto de 3.11 e 3.14. A recomendação é adicionar 3.15 à matriz quando a equipe decidir adotar esse ramo e verificar a disponibilidade no runner. A versão do Python usada no CI não determina a cobertura dos binários de cada distribuição.
 
+No CI, o job de Python 3.9 usa `ubuntu-24.04`, que tem um artefato compatível no `setup-python`. Os jobs de 3.11 e 3.14 usam `ubuntu-latest`. [Manifesto de versões do GitHub Actions](https://github.com/actions/python-versions/blob/main/versions-manifest.json).
+
 ### Matriz de paridade: v0.2.8 Bash versus v0.3.3 Python
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.
