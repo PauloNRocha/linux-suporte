@@ -2,6 +2,14 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.4.0 — em preparação
+
+- Novo executor reutilizável para comandos de diagnóstico em Linux, com estados separados para conclusão, prazo excedido, cancelamento, falha de inicialização, sinal e erro de supervisão.
+- Prazos específicos por comando e controle da sessão de diagnóstico com SIGTERM, tolerância e SIGKILL quando necessário. A CLI continua retornando 130 em SIGINT ou SIGTERM.
+- Captura simultânea de stdout e stderr com limite por fluxo, indicação de truncamento e recuperação de saída parcial. Ping e Traceroute continuam exibindo progresso.
+- Ping mantém os significados de retorno do iputils. Timeout e cancelamento são registrados separadamente. Traceroute mantém o fallback por ausência e registra conclusão do comando.
+- As coletas de sistema e rede deixam de interpretar stdout parcial ou truncado como dado confirmado. A instalação consentida mantém sua sessão e seus descritores interativos.
+
 ## v0.3.3 - 2026-11-24
 
 ### Corrigido

@@ -40,7 +40,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 | Prioridade | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Próxima | Melhorar o executor de comandos | Limites por diagnóstico, cancelamento, sinais, processos descendentes e saídas parciais |
+| Em validação | Consolidar o executor de comandos | Revisão independente, limites por diagnóstico, cancelamento e saídas parciais |
 | Após a revisão do executor | Evoluir o núcleo e melhorar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
 | Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
 | Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
@@ -50,7 +50,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 ## Estabilização e qualidade
 
 - Corrigir defeitos reproduzidos, registrar regressões e reduzir testes intermitentes.
-- Revisar limites de execução, capacidade de cancelamento, sinais e limpeza de processos por tipo de diagnóstico.
+- Validar limites de execução, cancelamento, sinais e limpeza de processos por diagnóstico, incluindo homologação em outras distribuições e SSH autorizado.
 - Manter CI, documentação, evidência de validação e política de versão alinhados.
 
 ## Evolução do núcleo de diagnóstico

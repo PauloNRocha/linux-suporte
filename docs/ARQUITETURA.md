@@ -8,6 +8,10 @@ Separar progressivamente a lógica de diagnóstico das interfaces de uso, manten
 
 ## Estrutura atual
 
+### `executor.py`
+
+Supervisiona comandos não interativos em uma sessão isolada, com prazos, cancelamento e captura limitada. Não instala pacotes nem decide o significado diagnóstico dos códigos.
+
 ### `diagnostics.py`
 
 Primeiro módulo do núcleo de diagnóstico independente de interface. Atualmente contém:
@@ -103,17 +107,9 @@ Nem todo diagnóstico precisa usar todos os estados desde o início. A distinç�
 
 `ping_check(host, family, runner)` recebe um host já validado e família `4` ou `6`. O chamador mantém a responsabilidade pela validação, pela seleção de famílias e pelo consentimento para instalar dependências. O núcleo não instala pacotes nem solicita entrada.
 
-O contrato de `runner(args)` é pequeno e usa a biblioteca padrão:
+O runner recebe argv como lista e devolve `ExecutionResult`. O núcleo guarda o resultado em `details["execution"]`. Adaptadores que devolvem `subprocess.CompletedProcess` continuam aceitos, com evidência limitada a código e mensagem. A CLI deixa a exceção de inicialização estruturada e usa `returncode=None`, substituindo a antiga convenção de sintetizar 127. Um código 127 produzido pelo próprio processo continua sendo preservado.
 
-- recebe uma lista de argumentos, executada sem shell;
-- devolve `subprocess.CompletedProcess`, com `returncode` inteiro e `stderr` como texto ou `None` quando não houver mensagem;
-- preserva o código e a mensagem do processo, sem `check=True` transformar retornos não zero em exceção;
-- converte falhas locais `OSError`, como `FileNotFoundError` e `PermissionError`, em resultado com código `127` e `stderr` contendo o tipo e a mensagem original da exceção;
-- deixa interrupções e erros de programação propagarem. O núcleo não captura exceções do executor e não transforma falhas de contrato em conclusões de conectividade.
-
-O código `127` nas falhas locais é uma convenção do adaptador do projeto, não um retorno inventado do `iputils ping`. Na CLI, `_run_ping_command` e `run_command` já cumprem esse contrato. Um novo consumidor deve fornecer um adaptador equivalente; passar `subprocess.run` diretamente não garante captura de `stderr` nem conversão das exceções locais.
-
-A evidência de Ping interpreta retorno `0` como `ok`, `1` como `fail` e os demais como `error`. No erro, conserva a causa disponível em `details["error_message"]`. O agregado mantém sucesso parcial quando alguma família responde, sem descartar as evidências individuais.
+Quando a execução conclui, Ping interpreta retorno `0` como `ok`, `1` como `fail` e os demais como `error`. Timeout é `error` de execução e cancelamento é `skipped`. A bateria para no cancelamento. No erro, conserva a causa disponível em `details["error_message"]`. O agregado mantém sucesso parcial quando alguma família responde, sem descartar as evidências individuais.
 
 `summarize_ping` consolida evidências produzidas por `ping_check`. Sem evidências, retorna `skipped`, resumo “Nenhum teste de ping foi executado”, evidências vazias e nenhuma família. Da mesma forma, `run_ping` com iterável vazio de famílias retorna `skipped` e não chama o executor. Ausência de execução não é ausência de resposta. A CLI atual seleciona ao menos uma família e mantém seu fluxo.
 
@@ -123,21 +119,66 @@ Referências: [Python — subprocess e CompletedProcess](https://docs.python.org
 
 `trace_check(host, family, runner, command_exists)` recebe o mesmo host já validado, família `4`/`6` e contrato de executor do Ping. O detector injetado `command_exists(name)` informa a disponibilidade das ferramentas: `traceroute` tem prioridade; `tracepath` é escolhido somente na ausência dele. Retorno não zero não aciona fallback nem repetição automática. A instalação opcional continua sob responsabilidade da CLI, com consentimento.
 
-A evidência contém host, família, ferramenta (`tool`), argumentos (`command`), código (`returncode`) e `destination_reached`. Este último permanece `None`: esta etapa não interpreta os saltos e não determina chegada ao destino. A saída normal continua no terminal durante a execução; o adaptador captura `stderr` e o reapresenta, preservando sua mensagem na evidência em caso de erro. Os saltos ainda não são armazenados como dados estruturados.
+A evidência contém host, família, ferramenta (`tool`), argumentos (`command`), código (`returncode`) e `destination_reached`. Este último permanece `None`: esta etapa não interpreta os saltos e não determina chegada ao destino. A CLI apresenta stdout e stderr à medida que recebe os dados. O resultado estruturado de execução mantém os dois fluxos, com limite de captura. A interpretação dos saltos continua pendente.
 
 | Condição | Estado | Limite da conclusão |
 | --- | --- | --- |
 | Comando retorna zero | `ok` | Execução encerrada com retorno zero; não comprova destino alcançado, resposta de saltos ou saúde da rota |
 | Comando retorna valor não zero | `error` | Execução terminou com retorno não zero; preservar código e causa disponível, sem inferir falta de conectividade |
-| Falha local normalizada pelo executor | `error` | Preservar código 127 e tipo/mensagem da exceção |
+| Falha local ao iniciar | `error` | Código `None` e exceção preservada |
+| Timeout | `error` | Registrar o limite e as saídas parciais |
+| Cancelamento | `skipped` | Preservar a evidência disponível e parar a bateria |
 | Nenhuma ferramenta disponível | `error` | Diagnóstico solicitado não pôde iniciar; ferramenta e retorno são `None`, comando vazio, motivo explícito |
 | Nenhuma família/evidência solicitada | `skipped` | Nenhum teste executado; não consultar ferramentas nem executar comandos |
 
-`summarize_trace` recebe evidências de `trace_check`. Mantém `ok` agregado quando ao menos uma execução retorna zero, conservando os erros das outras famílias. A CLI apresenta “Execução do traceroute concluída” e mantém avisos individuais. `run_trace` executa todas as famílias solicitadas e devolve o agregado, sem interface.
+`summarize_trace` recebe evidências de `trace_check`. Mantém `ok` agregado quando ao menos uma execução retorna zero, conservando os erros das outras famílias. A CLI apresenta “Execução do traceroute concluída” e mantém avisos individuais. `run_trace` devolve o agregado das famílias executadas até eventual cancelamento, sem interface.
 
 A classificação de Traceroute não reutiliza a regra `1 = nenhuma resposta` do Ping. As ferramentas não oferecem essa mesma semântica: por exemplo, o código do iputils tracepath encerra com zero após atingir o limite de saltos. `fail` e `warning` não são inferidos a partir do texto nesta extração. Interpretar respostas de saltos e chegada ao destino exige um contrato posterior, com fontes e testes específicos.
 
 Referências consultadas em 15/09/2026: [manual do Traceroute no Debian](https://manpages.debian.org/trixie/traceroute/traceroute.1.en.html), [manual do tracepath no Debian](https://manpages.debian.org/trixie/iputils-tracepath/tracepath.8.en.html), [implementação upstream de tracepath](https://github.com/iputils/iputils/blob/master/tracepath.c).
+
+## Executor de comandos
+
+### Contrato e prazos
+
+`execute(argv, timeout=..., cancellation=..., on_output=...)` executa argv sem shell e com stdin fechado para o diagnóstico. `ExecutionResult` contém argumentos, estado, código real ou `None`, sinal derivado de código negativo, início em segundos Unix, duração monotônica, prazo configurado, exceção, causa de cancelamento, stdout, stderr, truncamento por fluxo, indicador de saída parcial e evidência da limpeza.
+
+| Estado | Significado |
+| --- | --- |
+| `completed` | Processo concluiu com código real, inclusive não zero |
+| `timeout` | O processo excedeu seu prazo |
+| `cancelled` | Houve pedido cooperativo de cancelamento |
+| `start_error` | A inicialização falhou. Nenhum código do processo é inventado |
+| `signaled` | O processo terminou por sinal antes de timeout ou cancelamento |
+| `error` | Falha de supervisão, dos fluxos ou limpeza incompleta após conclusão aparente |
+
+`cleanup` é independente do motivo da execução. Registra SIGTERM/SIGKILL enviados, recuperação do filho direto, presença observada de membros vivos no grupo e erros de limpeza. Falhas de inicialização e cancelamentos prévios ao spawn não têm limpeza. Se o cancelamento chegar durante a limpeza de um timeout, o resultado conserva `timeout` e registra a causa do pedido. A CLI sai com código 130.
+
+| Operação | Prazo |
+| --- | ---: |
+| Limpeza de terminal | 3 s |
+| CPU, memória, IP e DNS configurado | 10 s cada |
+| Disco | 15 s por invocação |
+| Ping | 30 s por família |
+| Traceroute e tracepath | 180 s por família |
+
+A aplicação centraliza os valores em `COMMAND_TIMEOUTS`. Ping usa as quatro tentativas existentes, com margem para resolução e espera por resposta. Rastreadores podem percorrer até 30 saltos por padrão e podem aguardar respostas e nomes por salto. O limite externo evita depender da combinação de opções disponível em cada distribuição. Os comandos só de coleta têm prazos menores. Em dual stack, a soma nominal é 60 s no Ping ou 360 s no Traceroute. A coleta de rede tem até cinco comandos de 10 s. O disco pode chegar a 30 s quando um retorno normal não zero aciona o fallback. Um timeout de disco não aciona nova tentativa sobre uma montagem possivelmente bloqueada. Some até 0,8 s de tolerância de drenagem e limpeza por comando, além dos limites operacionais abaixo. [Ping](https://manpages.debian.org/trixie/iputils-ping/ping.8.en.html) · [Traceroute](https://man7.org/linux/man-pages/man8/traceroute.8.html) · [tracepath](https://man7.org/linux/man-pages/man8/tracepath.8.html)
+
+### Processos, cancelamento e captura
+
+`Popen(start_new_session=True)` cria uma sessão cujo PGID é o PID do filho. `waitid(WNOWAIT)` observa o término sem liberar esse identificador. O executor tem a posse exclusiva do wait do filho. A limpeza sinaliza somente esse grupo, com SIGTERM e até 300 ms de tolerância. Se ainda houver membros visíveis ou o estado for desconhecido, escalona para SIGKILL e observa por até 500 ms. O wait que recupera o filho ocorre após o último sinal ao grupo. `ESRCH` indica grupo ausente. Erros de permissão ficam na evidência. Se outro código já recuperou o líder, o executor interrompe a sinalização. [Sessões](https://man7.org/linux/man-pages/man2/setsid.2.html) · [Grupos](https://man7.org/linux/man-pages/man2/setpgid.2.html) · [Sinais para grupos](https://man7.org/linux/man-pages/man2/kill.2.html) · [waitid](https://man7.org/linux/man-pages/man2/waitid.2.html)
+
+Durante um diagnóstico, os handlers de SIGINT e SIGTERM da CLI registram o primeiro pedido em `Cancellation`. O executor observa o pedido na espera e conclui a limpeza mesmo com sinais repetidos. A CLI só então encerra com 130. Fora da execução supervisionada, preserva seu tratamento anterior. Importar módulos não instala handlers. Um integrador deve cooperar pelo token e manter a posse exclusiva de espera, com SIGCHLD em modo que permita recuperar o filho. [Sinais no Python 3.9](https://docs.python.org/3.9/library/signal.html)
+
+Seletores multiplexam os dois pipes em modo não bloqueante, em blocos de até 64 KiB. São retidos os primeiros 256 KiB de cada fluxo. Bytes posteriores continuam disponíveis ao callback progressivo, com indicação de truncamento no resultado. O texto usa a codificação da localidade e substitui bytes inválidos. A saída parcial permanece disponível quando a supervisão interrompe a operação. Coletas de CPU, disco, IP e rotas só interpretam stdout completo e não truncado. Os dados ficam em memória. [Subprocessos no Python 3.9](https://docs.python.org/3.9/library/subprocess.html) · [Seletores](https://docs.python.org/3/library/selectors.html) · [Pipes](https://man7.org/linux/man-pages/man7/pipe.7.html) · [Relógio monotônico](https://docs.python.org/3.9/library/time.html#time.monotonic)
+
+### Limites operacionais e instalações
+
+A observação do grupo usa membros vivos visíveis em `/proc`. Descendentes que mudem de sessão ou grupo, escapem à visibilidade ou alterem privilégios podem permanecer ativos. A captura pode terminar parcial se algum deles mantiver descritores abertos. O executor recupera apenas seu filho direto. Se ele ainda estiver em espera ininterruptível ao fim da limpeza, registra recuperação incompleta e delega a espera a uma thread daemon. O kernel pode adiar o efeito de SIGKILL. [Estados de processo no Linux](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+
+O prazo não interrompe a chamada de criação do processo enquanto o sistema a bloquear. Callbacks devem retornar rapidamente. Se a saída da própria CLI for redirecionada a um consumidor que deixar de ler, a escrita da interface pode atrasar a supervisão. A progressão também depende de quando a ferramenta externa descarrega seus buffers.
+
+A instalação consentida continua pelo caminho interativo de `subprocess.run` com os descritores e grupo herdados. O executor de diagnósticos não aplica sua política de timeout, captura ou escalonamento a instaladores e sudo. A detecção de gerenciador, o consentimento, os argumentos e a verificação posterior permanecem na CLI.
 
 ## Direção planejada
 
