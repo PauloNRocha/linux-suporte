@@ -70,11 +70,13 @@ Os sete testes em `TraceCoreTests` e quatro novos testes de integração cobrem:
 | Falha total sugeria verificar host/conectividade | Erro de execução, preservando a causa disponível | `test_trace_aggregate_preserves_partial_success_and_evidence`, `test_menu_recovers_after_trace_process_error` |
 | Não havia bateria independente de Traceroute no núcleo | `run_trace` sem famílias retorna `skipped` | `test_trace_without_families_is_skipped` |
 
-A matriz seguinte descreve o comportamento da v0.3.3. Esta extração não é uma análise de saltos, não acrescenta testes de rede e não foi homologada com conectividade real nesta etapa. Todos os comandos de diagnóstico e instalações foram simulados.
+Na extração do Traceroute na v0.3.2, os testes automatizados simularam os comandos e verificaram a execução por família. A chegada ao destino continua fora do contrato do diagnóstico estruturado.
 
 ### Validação da Etapa 01
 
 Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. A v0.3.3 passou em 74 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas ambíguas antes de executar comandos.
+
+Também foram executados Ping e Traceroute reais por loopback IPv4 e IPv6 via launcher. Os fluxos de instalação foram cobertos por mocks. O teste de loopback cobre a execução local e o retorno ao menu.
 
 Em cópias temporárias, a invocação antiga de `bash -n` só detectou erro no primeiro script. A etapa de CI atual retorna erro de sintaxe para cada um dos três scripts quando testado individualmente. Uma cópia do launcher que alterava `nounset` também revelou uma falsa aprovação da suíte anterior. A regressão atual detecta a alteração. O Bash histórico foi comparado byte a byte com a tag v0.2.8.
 
