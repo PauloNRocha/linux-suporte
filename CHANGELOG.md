@@ -2,6 +2,18 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.3.3 — em preparação
+
+### Corrigido
+
+- Ping e Traceroute preservam o host original quando outro esquema aparece no caminho ou na consulta da entrada.
+- Entradas com controles embutidos, espaços internos no endereço, IPs literais malformados ou portas inválidas são recusadas antes da execução. Hostnames internos, nomes internacionalizados e literais IPv6 com zone-id continuam aceitos.
+
+### Validação e governança
+
+- CI verifica a sintaxe de cada script Bash e testa o mínimo declarado de Python 3.9, além de 3.11 e 3.14. A suíte Bash exige sucesso em todas as verificações de opções e traps após `source`.
+- Roadmap organizado por objetivos e dependências. Política de versionamento documentada no guia de contribuição.
+
 ## v0.3.2 - 2026-09-15
 
 ### Corrigido

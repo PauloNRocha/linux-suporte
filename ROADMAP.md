@@ -1,6 +1,6 @@
 # Roadmap — Suporte Linux
 
-Este documento registra a direção planejada do projeto. Prioridades e marcos podem mudar conforme testes, feedback e necessidades reais de uso.
+O roadmap organiza o trabalho por objetivo, maturidade e dependência técnica. A ordem pode mudar conforme uso, investigação e validação. As versões são definidas pelas entregas realizadas, conforme a [política de versionamento](CONTRIBUTING.md#versionamento-e-changelog).
 
 ## Visão do produto
 
@@ -22,66 +22,7 @@ Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramen
 - Preservar testes individuais mesmo quando existirem fluxos automatizados mais completos.
 - Permitir aprofundar uma categoria sem obrigar o usuário a executar um diagnóstico completo.
 
-## Modelo de uso em camadas
-
-A evolução do projeto deve atender tanto quem deseja executar um teste pontual quanto quem precisa de uma investigação conduzida automaticamente.
-
-As funcionalidades devem ser organizadas em quatro camadas complementares:
-
-### 1. Testes individuais
-
-Execuções rápidas e diretas para uma única necessidade técnica, como:
-
-- Ping;
-- Traceroute/MTR;
-- resolução DNS;
-- HTTP/HTTPS;
-- conectividade em porta TCP;
-- informações de rota, rede e sistema.
-
-Esses testes devem permanecer acessíveis de forma independente, inclusive para usuários experientes que já sabem exatamente o que querem verificar.
-
-### 2. Diagnósticos aprofundados por categoria
-
-Quando um teste simples falhar, apresentar comportamento inesperado ou o usuário solicitar mais detalhes, a ferramenta poderá oferecer uma investigação mais profunda daquela categoria.
-
-Exemplo para DNS:
-
-1. identificar o resolver configurado na máquina;
-2. testar a resolução pelo sistema;
-3. consultar diretamente o resolver configurado;
-4. oferecer, com consentimento explícito do usuário, comparação com resolvers externos de referência;
-5. verificar registros relevantes, tempos de resposta e códigos de erro;
-6. diferenciar falhas de conectividade, timeout, `NXDOMAIN`, `SERVFAIL` e divergências de resposta;
-7. oferecer verificações avançadas quando fizer sentido, como TCP/53, NS, SOA, DNSSEC e rastreamento da delegação.
-
-Nenhum hostname deve ser enviado automaticamente a resolvers de terceiros durante diagnósticos automáticos. A comparação externa deve ser opcional e informar que o nome consultado será enviado a servidores DNS externos.
-
-Diferenças entre o resolver local e resolvers externos não devem ser classificadas automaticamente como erro. A análise deve considerar cenários legítimos como split-horizon, zonas internas, RPZ, filtros e respostas dependentes de localização ou CDN.
-
-O mesmo princípio deve valer para outras categorias, como rede, HTTP/HTTPS, portas e sistema.
-
-### 3. Diagnóstico guiado por sintoma
-
-Fluxos orientados ao problema relatado pelo usuário, por exemplo:
-
-- sem acesso à Internet;
-- site ou serviço não abre;
-- rede lenta ou instável;
-- problema de DNS;
-- serviço ou porta não responde;
-- sistema lento;
-- disco cheio.
-
-O fluxo deve escolher e coordenar os testes necessários sem exigir que o usuário saiba previamente qual comando executar.
-
-### 4. Diagnóstico completo
-
-Executar uma bateria geral somente de leitura envolvendo sistema, rede, conectividade, DNS e serviços, correlacionar os resultados e produzir um resumo interpretável acompanhado das evidências técnicas.
-
-O diagnóstico completo deve ser útil também para usuários experientes: seu valor não é substituir comandos individuais, mas economizar a execução manual de várias verificações e entregar uma visão consolidada e reproduzível do estado do sistema.
-
-## Estado atual — v0.3.2
+## Funcionalidades publicadas na v0.3.2
 
 A implementação principal está em Python, com compatibilidade preservada com a referência Bash v0.2.8. O projeto já possui:
 
@@ -94,72 +35,85 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - CI com GitHub Actions;
 - launcher Bash e referência legada preservada.
 
-## v0.3.x — estabilização e base técnica
+## Prioridades e dependências
 
-- Continuar removendo flakiness e ampliar testes de regressão quando necessário.
-- Validar o comportamento em mais distribuições Linux.
-- Melhorar documentação técnica e de contribuição.
-- Refinar mensagens e saídas sem ampliar desnecessariamente o escopo.
-- Continuar separando progressivamente a lógica de diagnóstico das interfaces.
-- Expandir o modelo de resultados estruturados para outros diagnósticos, reutilizando a base já aplicada ao Ping.
+| Prioridade | Objetivo | Critério ou dependência |
+| --- | --- | --- |
+| Imediata | Estabilizar a aplicação e o processo de entrega | Regressões reproduzíveis, compatibilidade e CI confiável |
+| Próxima | Evoluir o núcleo e melhorar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
+| Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
+| Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
+| Conforme necessidade de distribuição | Simplificar instalação e ampliar homologação | Matriz real de distribuições e requisitos documentados |
+| Experimental | Avaliar GUI opcional e interações avançadas | Núcleo reutilizável e CLI plenamente utilizável |
 
-## v0.3.3 — primeira etapa da apresentação da CLI (planejada)
+## Estabilização e qualidade
 
-- Adotar a organização visual definida em [Evolução visual da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli): cabeçalho compacto, seções, parâmetros visíveis e atalhos contextuais, inspirados no protótipo de terminal.
-- Preservar navegação por números e Enter, saída técnica, fluxo de diagnóstico e funcionamento por SSH ou sem interface gráfica.
-- Adaptar a apresentação a terminais estreitos e manter saída simples quando cores ou molduras não forem adequadas.
-- Tornar mensagens e marcadores coerentes com a evidência, distinguindo execução concluída de destino alcançado e informação coletada de funcionamento testado.
-- Não incluir novos diagnósticos, navegação por setas ou resumo com métricas ainda não estruturadas nesta etapa.
+- Corrigir defeitos reproduzidos, registrar regressões e reduzir testes intermitentes.
+- Revisar limites de execução, capacidade de cancelamento, sinais e limpeza de processos por tipo de diagnóstico.
+- Manter CI, documentação, evidência de validação e política de versão alinhados.
 
-Este é o alvo inicial de implementação, sujeito à validação e à priorização do núcleo. Registrar o plano não altera a versão atual nem representa entrega concluída.
+## Evolução do núcleo de diagnóstico
 
-## v0.4.0 — diagnósticos adicionais
+- Separar progressivamente interface, execução, diagnóstico e apresentação.
+- Estender os resultados estruturados a outros diagnósticos e modelar pacotes, perda e RTT de Ping antes de exibi-los no resumo.
+- Distinguir medição, falha do teste, erro de execução e falta de evidência. Preservar a paridade IPv4/IPv6 e a saída técnica.
 
-- Implementar teste individual de resolução DNS.
-- Implementar teste individual HTTP/HTTPS.
-- Implementar verificação individual de conectividade em portas TCP.
-- Melhorar a coleta e apresentação de informações de rede.
-- Iniciar diagnósticos aprofundados por categoria, começando pelos componentes mais maduros.
-- Manter todos os novos diagnósticos utilizáveis pela CLI e reutilizáveis por fluxos automatizados posteriores.
+## Modernização da CLI
 
-### Segunda etapa da CLI: resumo baseado em evidências
+- Começar por cabeçalho, seções, parâmetros e atalhos contextuais, mantendo menu numerado e Enter.
+- Preservar a saída simples em SSH, com entrada e saída redirecionadas e em terminais estreitos.
+- Apresentar resumo por família ao lado ou abaixo da saída técnica quando as métricas estiverem disponíveis no núcleo. Diferenciar execução concluída de chegada ao destino e dados configurados de funcionamento testado.
+- Avaliar setas, campos editáveis e seletores conforme necessidades de uso. A direção visual está descrita na [arquitetura da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli).
 
-- Estruturar no núcleo as métricas de Ping necessárias ao resumo, como pacotes, perda e RTT, com testes antes da apresentação.
-- Acrescentar resumo por família ao lado da saída técnica ou abaixo dela, conforme a largura disponível, consumindo exclusivamente as evidências do núcleo.
-- Aplicar os limites de interpretação definidos na [arquitetura da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli), sem indicadores de saúde não comprovados ou limites arbitrários de latência.
+## Diagnósticos individuais
 
-O alvo é a v0.4.0, condicionado à maturidade e à cobertura das métricas no núcleo. Não antecipar o painel com interpretação de comandos dentro da interface apenas para cumprir o marco visual.
+Os comandos pontuais permanecem acessíveis mesmo com fluxos automatizados. A evolução inclui Traceroute/MTR, resolução DNS, HTTP/HTTPS, conectividade TCP em porta específica e melhores informações de rota, rede e sistema. Os novos diagnósticos devem funcionar na CLI e poder ser reutilizados por outros fluxos.
 
-## v0.5.0 — diagnóstico guiado e relatórios
+## Diagnósticos aprofundados
 
-- Criar fluxos guiados orientados ao problema relatado, e não apenas ao comando técnico.
-- Permitir que resultados simples ofereçam aprofundamento opcional da categoria quando houver falha, divergência ou solicitação do usuário.
-- Correlacionar resultados básicos para sugerir próximos passos sem esconder os dados coletados.
-- Criar um diagnóstico completo somente de leitura para coletar estado de sistema, rede, conectividade, DNS e serviços.
-- Permitir alternar entre resumo fácil de interpretar e detalhes técnicos completos.
-- Exportar relatório de diagnóstico em formato texto e avaliar HTML posteriormente.
-- Avaliar um modo de relatório compartilhável com sanitização de dados que não sejam necessários ao diagnóstico.
-- Manter os relatórios claros, reproduzíveis e adequados para anexar a chamados.
-- Criar o manual de utilização quando os fluxos principais estiverem estáveis.
+Aprofundar por categoria quando o teste simples falhar, apresentar divergência ou o usuário solicitar. Para DNS, identificar o resolver configurado, testar a resolução pelo sistema, consultar o resolver configurado e caracterizar registros, tempos, timeout, NXDOMAIN, SERVFAIL e falhas de conectividade. Avaliar TCP/53, NS, SOA, DNSSEC e delegação quando houver valor para a investigação.
 
-## v0.6.0 — interface gráfica opcional
+Enviar um hostname a um resolver externo exige consentimento explícito e informação sobre o envio. Respostas diferentes podem refletir split-horizon, zonas internas, RPZ, filtros, CDN ou localização. Outras categorias, como rede, HTTP/HTTPS, portas e sistema, seguem o mesmo princípio de aprofundar a partir de evidências.
 
-- Avaliar implementação em PySide6.
-- Reutilizar o mesmo núcleo de diagnóstico da CLI.
-- Não duplicar regras de negócio entre interfaces.
-- Manter a CLI disponível e plenamente funcional.
+## Motor de correlação
 
-## Futuro
+Combinar diagnósticos por regras determinísticas e explicáveis. Preservar evidências individuais e explicitar resultados inconclusivos. Validar regras com cenários reproduzíveis antes de recomendar próximos passos.
 
-Itens abaixo ainda não possuem marco definido:
+## Diagnósticos guiados
 
-- avaliação de interação avançada no terminal, como setas, campos editáveis e seletores visuais, preservando a CLI simples;
-- análise assistida de logs;
-- coleta orientada para abertura de chamados;
-- histórico local opcional de diagnósticos;
-- automações seguras para correções simples;
-- extensibilidade por novos diagnósticos sem transformar o projeto em uma coleção desorganizada de comandos.
+Organizar os testes a partir de sintomas como acesso indisponível, rede lenta ou instável, site ou serviço inacessível, falha de DNS, porta sem resposta, sistema lento ou disco cheio. Oferecer aprofundamento opcional e acesso aos detalhes.
 
-## Fora do escopo imediato
+## Diagnóstico completo
 
-O roadmap não representa compromisso de prazo. Uma funcionalidade só deve ser considerada concluída quando estiver implementada, testada e documentada.
+Reunir sistema, rede, conectividade, DNS e serviços em uma execução somente de leitura. Correlacionar resultados para produzir uma visão reproduzível e manter os comandos pontuais disponíveis.
+
+## Relatórios
+
+- Exibir um resumo compreensível com acesso aos detalhes técnicos.
+- Começar pela exportação em texto e avaliar HTML conforme uso.
+- Avaliar um modo compartilhável que minimize dados desnecessários para abertura de chamados.
+- Escrever o manual de utilização quando os fluxos principais estiverem estáveis.
+
+## Distribuição e instalação
+
+- Documentar requisitos, instalação, atualização e remoção antes de escolher um formato de distribuição.
+- Avaliar distribuição simples a partir de uma entrega verificada e preservar a execução direta em ambientes de suporte.
+- Manter explícita a autorização para qualquer instalação ou alteração privilegiada.
+
+## Compatibilidade entre distribuições
+
+- Ampliar validação real em Debian, Ubuntu, Fedora, RHEL e Arch conforme ambientes disponíveis.
+- Registrar versões de Python, ferramentas e casos IPv4/IPv6 realmente executados. Separar resultados em VMs dos obtidos por mock.
+
+## Interface gráfica opcional
+
+Avaliar PySide6 e alternativas depois de consolidar os contratos do núcleo. Compartilhar a implementação dos diagnósticos e manter a CLI como interface de primeira classe em terminal, SSH e ambientes sem interface gráfica.
+
+## Evoluções futuras
+
+- Análise assistida de logs e coleta orientada para chamados.
+- Histórico local opcional de diagnósticos.
+- Automações seguras para correções simples, com consentimento explícito.
+- Extensibilidade por novos diagnósticos à medida que surgirem necessidades concretas.
+
+Cada objetivo planejado será considerado entregue após implementação, testes e documentação.

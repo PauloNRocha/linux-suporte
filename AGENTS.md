@@ -12,7 +12,7 @@ Antes de alterar o projeto, leia:
 
 - [README.md](README.md) — visão geral, instalação e uso;
 - [ROADMAP.md](ROADMAP.md) — direção planejada;
-- [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de desenvolvimento;
+- [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de desenvolvimento e política de versionamento;
 - [docs/ARQUITETURA.md](docs/ARQUITETURA.md) — decisões técnicas;
 - [docs/TESTES.md](docs/TESTES.md) — testes, paridade e validação.
 
@@ -56,7 +56,7 @@ O projeto prefere **Squash and merge** para manter o histórico da `main` compac
 
 Não altere versão, crie release ou registre uma nova versão no changelog apenas por mudanças em documentação, CI, organização de arquivos ou testes que não alterem o comportamento entregue pela aplicação.
 
-Mudanças funcionais, de requisitos ou de compatibilidade devem ser avaliadas para versionamento e registro em `CHANGELOG.md`.
+Toda entrega funcional deve ter versão e registro em `CHANGELOG.md`, conforme a [política de versionamento](CONTRIBUTING.md#versionamento-e-changelog). O roadmap organiza objetivos e dependências.
 
 ## Compatibilidade e testes
 

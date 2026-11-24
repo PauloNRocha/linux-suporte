@@ -1,4 +1,4 @@
-# Checklist de Testes - Suporte Linux v0.3.2
+# Checklist de Testes - Suporte Linux v0.3.3
 
 Migração de linguagem baseada na tag `v0.2.8` (commit `ec22d4ec28ee99fe13a68763d648b0733b9785a2`). O Bash de referência está integralmente preservado em `legacy/suporte-v0.2.8.sh`. Esta matriz registra paridade automatizada; não certifica funcionamento em distribuições ou redes não testadas.
 
@@ -10,7 +10,9 @@ Na raiz do repositório, com Python 3.9+ e Bash:
 python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
 python3 -m py_compile diagnostics.py suporte.py tests/test_diagnostics.py tests/test_suporte.py
-bash -n suporte.sh legacy/suporte-v0.2.8.sh tests/test_suporte.sh
+bash -n suporte.sh &&
+bash -n legacy/suporte-v0.2.8.sh &&
+bash -n tests/test_suporte.sh
 ```
 
 Se ShellCheck estiver instalado, faça também:
@@ -20,18 +22,17 @@ shellcheck -x suporte.sh
 git diff --check
 ```
 
-Verifique que a referência e os testes originais permanecem idênticos à tag:
+Confirme que a implementação histórica continua idêntica à tag:
 
 ```bash
 git show v0.2.8:suporte.sh | cmp - legacy/suporte-v0.2.8.sh
-git diff --exit-code v0.2.8 -- tests/test_suporte.sh
 ```
 
 Resultado local da base v0.3.0 em 09/09/2026: **49 testes Python passaram**, com múltiplos subcasos por teste; **36 verificações Bash passaram**. Ambiente executado: Linux, Python 3.12.3. Compilação Python, sintaxe Bash, ShellCheck do launcher e conferência de whitespace passaram. A sintaxe foi conferida com a gramática Python 3.9, mas outras versões do interpretador não foram executadas. Um smoke adicional de Informações do Sistema com os comandos reais locais passou, sem avisos ou erros; não realizou instalações nem testes de rede.
 
 Validação automatizada da v0.3.1 em 15/09/2026: **57 testes Python passaram** no CI com Python 3.11 e Python 3.14. A regressão Bash e o ShellCheck também passaram. Esse resultado cobre o núcleo estruturado de Ping e os casos adicionais de classificação/preservação de erros introduzidos após a v0.3.0.
 
-A suíte original permanece inalterada. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.2`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
+A regressão Bash mantém 36 verificações. Na v0.3.3, a verificação de `source` passou a falhar se qualquer comparação de opção ou trap falhar. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.3`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
 
 Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
 
@@ -69,17 +70,36 @@ Os sete testes em `TraceCoreTests` e quatro novos testes de integração cobrem:
 | Falha total sugeria verificar host/conectividade | Erro de execução, preservando a causa disponível | `test_trace_aggregate_preserves_partial_success_and_evidence`, `test_menu_recovers_after_trace_process_error` |
 | Não havia bateria independente de Traceroute no núcleo | `run_trace` sem famílias retorna `skipped` | `test_trace_without_families_is_skipped` |
 
-A matriz seguinte descreve o comportamento da v0.3.2. Esta extração não é uma análise de saltos, não acrescenta testes de rede e não foi homologada com conectividade real nesta etapa. Todos os comandos de diagnóstico e instalações foram simulados.
+A matriz seguinte descreve o comportamento da v0.3.3. Esta extração não é uma análise de saltos, não acrescenta testes de rede e não foi homologada com conectividade real nesta etapa. Todos os comandos de diagnóstico e instalações foram simulados.
 
-### Matriz de paridade: v0.2.8 Bash versus v0.3.2 Python
+### Validação da Etapa 01
+
+Em Ubuntu 26.04.1, a referência `9afe25c` passou em 72 testes Python e 36 verificações Bash. A v0.3.3 passou em 74 testes Python e 36 verificações Bash. As regressões cobrem esquemas no caminho ou na consulta, nomes internos e internacionalizados, FQDN, IPv6 com zone-id e a recusa de entradas ambíguas antes de executar comandos.
+
+Em cópias temporárias, a invocação antiga de `bash -n` só detectou erro no primeiro script. A etapa de CI atual retorna erro de sintaxe para cada um dos três scripts quando testado individualmente. Uma cópia do launcher que alterava `nounset` também revelou uma falsa aprovação da suíte anterior. A regressão atual detecta a alteração. O Bash histórico foi comparado byte a byte com a tag v0.2.8.
+
+### Compatibilidade com Python
+
+O mínimo declarado continua em 3.9. A suíte passou em CPython 3.9.25 em Ubuntu, o que verifica o comportamento coberto, sem equivaler a homologação das distribuições. Em novembro de 2026, 3.9 e 3.10 estão fora do suporte upstream. Os ramos 3.11 a 3.13 recebem correções de segurança e 3.14 a 3.15 recebem correções de manutenção. O suporte dos fornecedores tem calendário próprio. [Ciclo oficial do CPython](https://devguide.python.org/versions/).
+
+| Exemplos de distribuição | Python disponível |
+| --- | --- |
+| Debian 12 e 13 | [3.11](https://packages.debian.org/bookworm/python3) e [3.13](https://packages.debian.org/trixie/python3) como padrões |
+| Ubuntu 22.04, 24.04 e 26.04 LTS | [3.10](https://packages.ubuntu.com/jammy/python3), [3.12](https://packages.ubuntu.com/noble/python3) e [3.14](https://packages.ubuntu.com/resolute/python3) como padrões |
+| RHEL 9 e 10 | [3.9 no RHEL 9](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/installing_and_using_dynamic_programming_languages/installing_and_using_dynamic_programming_languages), com 3.11 e 3.12 opcionais em versões posteriores, e [3.12 no RHEL 10](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html-single/10.0_release_notes/index) |
+| Fedora e Arch | [Fedora oferece Python 3.14](https://packages.fedoraproject.org/pkgs/python3.14/python3.14/), e o catálogo [Arch Core](https://archlinux.org/packages/core/x86_64/python/) lista 3.14 no período consultado |
+
+Recomendação para decisão futura da engenharia: considerar 3.11 como piso com suporte upstream se a instalação de um interpretador alternativo em Ubuntu 22.04 e RHEL 9 for aceitável. Sem essa decisão, manter 3.9 na matriz junto de 3.11 e 3.14. A recomendação é adicionar 3.15 à matriz quando a equipe decidir adotar esse ramo e verificar a disponibilidade no runner. A versão do Python usada no CI não determina a cobertura dos binários de cada distribuição.
+
+### Matriz de paridade: v0.2.8 Bash versus v0.3.3 Python
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.
 
-| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.2 | Teste correspondente | Resultado |
+| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.3 | Teste correspondente | Resultado |
 | --- | --- | --- | --- | --- |
 | Menu e saída | Opções 1–4; 0/q/Q saem | Mesmas opções e despacho | `test_menu_exit_and_dispatch` | Passou |
 | Falhas recuperáveis | Entrada/opção inválida e falhas retornam ao menu | Mesmo fluxo, sem traceback por falha externa | `test_menu_recovers_invalid_option_input_and_command_failure`, `test_os_errors_recover` | Passou |
-| Extração de host | Remove esquema, usuário, caminho, query, fragmento e espaços externos | Mesmo tratamento, incluindo esquemas além de HTTP | `test_host`, `test_parser_against_bash` | Passou |
+| Extração de host | Remove esquema, usuário, caminho, query, fragmento e espaços externos | Mesmos formatos válidos. Esquema reconhecido só no início. Entradas ambíguas são recusadas | `test_host`, `test_parser_against_bash`, `test_scheme_inside_path_or_query_does_not_change_destination`, `test_invalid_input_no_command` | Passou |
 | Host/IPv4 com porta | Descarta porta numérica | Igual | `test_host`, `test_parser_against_bash` | Passou |
 | IPv6 puro e entre colchetes | Preserva IPv6 puro; retira colchetes e porta | Igual | `test_host`, `test_ping_calls` | Passou |
 | IPv4 literal | Quatro octetos decimais; valida faixa; aceita zeros à esquerda | Normaliza só para validação com `ipaddress`; mantém argumento original | `test_ipv4`, `test_ip_classification_against_bash` | Passou |
@@ -118,10 +138,11 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes es
 4. A limpeza de tela ocorre somente em TTY. Cores seguem o stream correspondente (stdout/stderr). Avisos adicionais cobrem falhas de `free`, listagem de endereços e `resolvectl`.
 5. Instalação requer o mesmo consentimento e mantém os mesmos comandos. Não foram executadas instalações reais. Os comandos são encontrados pelo PATH do ambiente, como no Bash; execute o checkout e use PATH de confiança, especialmente se autorizar sudo.
 6. A validação estrutural é delegada a `ipaddress`; formas malformadas eventualmente toleradas pelo parser manual não são uma sintaxe de IP suportada. Os casos obrigatórios e a compatibilidade decimal de zeros à esquerda estão testados. O argumento original é mantido e a interpretação final depende dos binários externos.
-7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.2. Não há tradução das funções Bash para chamadas Python dentro do shell.
+7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.3. Não há tradução das funções Bash para chamadas Python dentro do shell.
 8. Desde a v0.3.1, o Ping classifica `returncode 1` como ausência de resposta (`fail`) e outros retornos como erro (`error`), preservando a mensagem disponível em `stderr` ou a exceção local do processo.
 9. Na v0.3.2, baterias vazias de Ping/Traceroute retornam `skipped`. Traceroute registra execução e causa do erro; código zero não confirma chegada ao destino.
-10. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
+10. Na v0.3.3, IPs literais malformados, portas inválidas e controles embutidos são recusados antes de executar comandos. Nomes válidos continuam sujeitos à resolução configurada no sistema.
+11. Nenhuma funcionalidade do roadmap foi adicionada. DNS nesta matriz significa apenas exibir os servidores já configurados, como na v0.2.8.
 
 O teste `test_launcher_symlinks` reproduziu a falha do review do PR #3 antes da correção. Após resolver o caminho com `readlink -e`, todos os subcasos passaram, incluindo preservação de opções, traps e diretório do chamador ao usar `source`.
 
