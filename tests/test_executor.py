@@ -332,7 +332,10 @@ class ExecutorTests(unittest.TestCase):
                 counts[name] += len(text)
             result = ex.execute(fixture("large"), timeout=3, capture_limit=128, on_output=progress)
             assert result.state == ex.COMPLETED and result.cleanup.complete, result
-            assert counts == {"stdout": 800_000, "stderr": 800_000}, counts
+            for name in counts:
+                assert 0 < counts[name] <= 800_000, counts
+                if counts[name] != 800_000:
+                    assert getattr(result.presentation, name + "_dropped") or result.presentation.in_flight == name
             assert result.stdout == "a" * 128 and result.stderr == "b" * 128
             assert result.stdout_truncated and result.stderr_truncated
             events = {"stdout": "", "stderr": ""}
@@ -344,14 +347,17 @@ class ExecutorTests(unittest.TestCase):
             assert events == {"stdout": result.stdout, "stderr": result.stderr}
         """)
 
-    def test_callback_error_cleans_up_and_keeps_partial_output(self):
+    def test_callback_error_is_separate_from_process_and_capture(self):
         self.supervise("""
             def broken(name, text):
                 raise BrokenPipeError("canal indisponível")
-            result = ex.execute(fixture("blocked"), timeout=4, on_output=broken)
-            assert result.state == ex.ERROR and isinstance(result.exception, BrokenPipeError)
-            assert result.cleanup.complete and result.output_partial
-            assert result.stdout or result.stderr
+            result = ex.execute(fixture("slow"), timeout=4, on_output=broken)
+            assert result.state == ex.COMPLETED and result.returncode == 0 and result.exception is None
+            assert result.cleanup.complete and not result.output_partial
+            assert "PRONTO" in result.stdout and "stderr antes" in result.stderr
+            assert "BrokenPipeError" in result.presentation.stdout_error
+            assert "BrokenPipeError" in result.presentation.stderr_error
+            assert not result.presentation.complete
         """)
 
     def test_cli_signals_and_terminal_ctrl_c_during_repeated_cleanup(self):

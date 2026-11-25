@@ -5,12 +5,16 @@
 # Licença: MIT
 """Migração da v0.2.8: biblioteca padrão e comandos nativos do Linux."""
 
+import errno
+import io
 import ipaddress
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
+import socket
+import stat
 import subprocess
 import sys
 from urllib.parse import unquote
@@ -78,32 +82,74 @@ def has_cmd(command):
     return shutil.which(command) is not None
 
 
+def _write_progress(stream, text):
+    """Entrega um fragmento sem mudar as flags dos descritores herdados."""
+    if stream is None:
+        raise OSError(errno.EBADF, "Fluxo de saída indisponível")
+    if isinstance(stream, io.StringIO):
+        stream.write(text)
+        return True
+    data = text.encode(stream.encoding or "utf-8", errors=stream.errors or "replace")
+    fd = stream.fileno()
+    mode = os.fstat(fd).st_mode
+    try:
+        if stat.S_ISSOCK(mode):
+            with socket.socket(fileno=os.dup(fd)) as channel:
+                return channel.send(data, socket.MSG_DONTWAIT) == len(data)
+        if stat.S_ISFIFO(mode) or stat.S_ISCHR(mode):
+            # Reabre com descrição própria. dup() + set_blocking mudaria
+            # O_NONBLOCK também no descritor que a CLI e o shell compartilham.
+            target = os.open(f"/proc/self/fd/{fd}", os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+        else:
+            target = os.dup(fd)
+        try:
+            return os.write(target, data) == len(data)
+        finally:
+            os.close(target)
+    except BlockingIOError:
+        return False
+
+
+def _notice(text, *, error=False):
+    prefix, color = ("[X]", 31) if error else ("[!]", 33)
+    streams = (sys.stderr, sys.stdout) if error else (sys.stdout, sys.stderr)
+    for stream in streams:
+        try:
+            label = f"\033[{color}m{prefix}\033[0m" if stream is not None and stream.isatty() else prefix
+            if _write_progress(stream, f"{label} {text}\n"):
+                return
+        except (OSError, ValueError):
+            continue
+
+
 def run_command(args, capture=False, quiet_error=False):
     """Aplica a política da CLI aos comandos de diagnóstico e coleta."""
     global _active_cancellation
     cancellation = ex.Cancellation()
-
-    def display(name, text):
-        stream = {"stdout": None if capture else sys.stdout,
-                  "stderr": None if quiet_error else sys.stderr}[name]
-        if stream is not None:
-            stream.write(text)
-            stream.flush()
+    streams = {}
+    if not capture:
+        streams["stdout"] = sys.stdout
+    if not quiet_error:
+        streams["stderr"] = sys.stderr
 
     _active_cancellation = cancellation
     try:
         result = ex.execute(args, timeout=COMMAND_TIMEOUTS[args[0]],
-                            cancellation=cancellation, on_output=display)
+                            cancellation=cancellation,
+                            on_output=lambda name, text: _write_progress(streams[name], text),
+                            output_streams=streams)
     finally:
         _active_cancellation = None
 
     if result.cleanup is not None and not result.cleanup.complete:
-        warn(f"Não foi possível confirmar a limpeza do grupo de '{args[0]}'.")
+        _notice(f"Não foi possível confirmar a limpeza do grupo de '{args[0]}'.")
     if result.output_partial or result.stdout_truncated or result.stderr_truncated:
-        warn(f"A saída capturada de '{args[0]}' está parcial ou foi truncada.")
+        _notice(f"A saída capturada de '{args[0]}' está parcial ou foi truncada.")
+    if result.presentation is not None and not result.presentation.complete:
+        _notice(f"A apresentação de '{args[0]}' perdeu fragmentos ou não pôde ser confirmada.")
     problem = diag.execution_problem(result)
     if problem and result.state != ex.CANCELLED:
-        err(f"Não foi possível executar ou concluir '{args[0]}'. {problem}")
+        _notice(f"Não foi possível executar ou concluir '{args[0]}'. {problem}", error=True)
     if cancellation.reason is not None or result.state == ex.CANCELLED:
         raise KeyboardInterrupt
     return result
@@ -470,7 +516,7 @@ def cli():
         print("\nSaindo: fim da entrada.")
         return 0
     except KeyboardInterrupt:
-        warn("Interrompido")
+        _notice("Interrompido")
         return 130
     finally:
         for sig, handler in previous.items():
