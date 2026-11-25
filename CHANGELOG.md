@@ -10,6 +10,9 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 - Ping mantém os significados de retorno do iputils. Timeout e cancelamento são registrados separadamente. Traceroute mantém o fallback por ausência e registra conclusão do comando.
 - As coletas de sistema e rede deixam de interpretar stdout parcial ou truncado como dado confirmado. A instalação consentida mantém sua sessão e seus descritores interativos.
 
+- Supervisão preservada sob contrapressão da saída, com fila de apresentação limitada e indicadores separados da captura.
+- Observação de grupos em `/proc` distingue ausência observada, visibilidade insuficiente e erro de inspeção. Falhas de limpeza preservam a tentativa de recuperação do filho direto e registram a delegação ou a pendência.
+
 ## v0.3.3 - 2026-11-24
 
 ### Corrigido

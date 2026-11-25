@@ -38,7 +38,7 @@ Use nomes curtos e descritivos, por exemplo:
 Na raiz do repositório:
 
 ```bash
-python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_diagnostics.py tests/test_suporte.py
+python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_executor_faults.py tests/test_diagnostics.py tests/test_suporte.py
 python3 -m unittest discover -s tests -v
 bash -n suporte.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&
@@ -54,7 +54,7 @@ shellcheck -x suporte.sh
 
 O GitHub Actions executa automaticamente as principais validações em Pull Requests para `main` e em pushes na `main`.
 
-Os testes do executor usam processos locais controlados, supervisão externa com prazo e alarmes nos filhos. Para rodar esse conjunto isoladamente, use `python3 -m unittest discover -s tests -p test_executor.py -v`. Fluxos de instalação usam mocks. [Estratégia de testes](docs/TESTES.md#executor-de-comandos).
+Os testes do executor usam processos locais controlados, supervisão externa com prazo e alarmes nos filhos. Para rodar esse conjunto isoladamente, use `python3 -m unittest discover -s tests -p 'test_executor*.py' -v`. Fluxos de instalação usam mocks. [Estratégia de testes](docs/TESTES.md#executor-de-comandos).
 
 ## Princípios para código
 

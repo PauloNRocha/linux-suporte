@@ -10,7 +10,7 @@ Separar progressivamente a lógica de diagnóstico das interfaces de uso, manten
 
 ### `executor.py`
 
-Supervisiona comandos não interativos em uma sessão isolada, com prazos, cancelamento e captura limitada. Não instala pacotes nem decide o significado diagnóstico dos códigos.
+Supervisiona comandos não interativos em uma sessão isolada, com prazos, cancelamento e captura limitada e entrega progressiva desacoplada. Não instala pacotes nem decide o significado diagnóstico dos códigos.
 
 ### `diagnostics.py`
 
@@ -141,7 +141,7 @@ Referências consultadas em 15/09/2026: [manual do Traceroute no Debian](https:/
 
 ### Contrato e prazos
 
-`execute(argv, timeout=..., cancellation=..., on_output=...)` executa argv sem shell e com stdin fechado para o diagnóstico. `ExecutionResult` contém argumentos, estado, código real ou `None`, sinal derivado de código negativo, início em segundos Unix, duração monotônica, prazo configurado, exceção, causa de cancelamento, stdout, stderr, truncamento por fluxo, indicador de saída parcial e evidência da limpeza.
+`execute(argv, timeout=..., cancellation=..., on_output=...)` executa argv sem shell e com stdin fechado para o diagnóstico. `ExecutionResult` contém argumentos, estado, código real ou `None`, sinal derivado de código negativo, início em segundos Unix, duração monotônica, prazo configurado, exceção, causa de cancelamento, stdout, stderr, truncamento por fluxo, indicador de saída parcial, estado da apresentação e evidência da limpeza.
 
 | Estado | Significado |
 | --- | --- |
@@ -170,13 +170,23 @@ A aplicação centraliza os valores em `COMMAND_TIMEOUTS`. Ping usa as quatro te
 
 Durante um diagnóstico, os handlers de SIGINT e SIGTERM da CLI registram o primeiro pedido em `Cancellation`. O executor observa o pedido na espera e conclui a limpeza mesmo com sinais repetidos. A CLI só então encerra com 130. Fora da execução supervisionada, preserva seu tratamento anterior. Importar módulos não instala handlers. Um integrador deve cooperar pelo token e manter a posse exclusiva de espera, com SIGCHLD em modo que permita recuperar o filho. [Sinais no Python 3.9](https://docs.python.org/3.9/library/signal.html)
 
-Seletores multiplexam os dois pipes em modo não bloqueante, em blocos de até 64 KiB. São retidos os primeiros 256 KiB de cada fluxo. Bytes posteriores continuam disponíveis ao callback progressivo, com indicação de truncamento no resultado. O texto usa a codificação da localidade e substitui bytes inválidos. A saída parcial permanece disponível quando a supervisão interrompe a operação. Coletas de CPU, disco, IP e rotas só interpretam stdout completo e não truncado. Os dados ficam em memória. [Subprocessos no Python 3.9](https://docs.python.org/3.9/library/subprocess.html) · [Seletores](https://docs.python.org/3/library/selectors.html) · [Pipes](https://man7.org/linux/man-pages/man7/pipe.7.html) · [Relógio monotônico](https://docs.python.org/3.9/library/time.html#time.monotonic)
+Seletores multiplexam os pipes não bloqueantes em blocos de até 64 KiB. A captura retém os primeiros 256 KiB de cada fluxo, em memória, e substitui bytes inválidos pela codificação da localidade. O indicador de saída parcial cobre interrupções ou drenagem incompleta. Coletas de CPU, disco, IP e rotas interpretam stdout completo e sem truncamento. [Subprocessos](https://docs.python.org/3.9/library/subprocess.html) · [Seletores](https://docs.python.org/3/library/selectors.html) · [Pipes](https://man7.org/linux/man-pages/man7/pipe.7.html)
 
-### Limites operacionais e instalações
+### Apresentação progressiva
 
-A observação do grupo usa membros vivos visíveis em `/proc`. Descendentes que mudem de sessão ou grupo, escapem à visibilidade ou alterem privilégios podem permanecer ativos. A captura pode terminar parcial se algum deles mantiver descritores abertos. O executor recupera apenas seu filho direto. Se ele ainda estiver em espera ininterruptível ao fim da limpeza, registra recuperação incompleta e delega a espera a uma thread daemon. O kernel pode adiar o efeito de SIGKILL. [Estados de processo no Linux](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+A supervisão só oferece eventos a uma fila limitada a oito fragmentos de até 64 KiB de entrada, mais um em voo. Um consumidor daemon de cada vez no processo entrega os eventos em ordem, inclusive dentro de cada fluxo. Ao saturar, a fila descarta novos fragmentos. A entrega tem até 50 ms para terminar após a supervisão. Ao fim desse prazo, eventos enfileirados são descartados. Um callback já iniciado pode permanecer em voo e terminar depois. Enquanto ele estiver bloqueado, outras execuções seguem com captura e supervisão e registram o descarte da apresentação. O supervisor continua observando timeout e cancelamento. A fila de apresentação tem limite próprio, independente da retenção das evidências.
 
-O prazo não interrompe a chamada de criação do processo enquanto o sistema a bloquear. Callbacks devem retornar rapidamente. Se a saída da própria CLI for redirecionada a um consumidor que deixar de ler, a escrita da interface pode atrasar a supervisão. A progressão também depende de quando a ferramenta externa descarrega seus buffers.
+`presentation` informa quais fluxos foram solicitados, descartes por fluxo, erros de escrita e eventual fragmento já em voo. `complete` nesse objeto se refere à entrega dos fluxos solicitados. Os indicadores de truncamento e parcialidade em `ExecutionResult` continuam ligados à captura. Um erro de apresentação pode coexistir com processo concluído e evidência completa.
+
+A CLI usa descritores privados não bloqueantes para pipes e terminais e escrita sem bloqueio em sockets, sem mudar `O_NONBLOCK` dos descritores herdados. Ao encontrar contrapressão, contabiliza o descarte do fragmento ou do trecho restante. Um arquivo regular ou driver ainda pode ficar bloqueado no kernel, e um callback externo pode retardar sua própria escrita. O executor nunca espera indefinidamente por essa entrega. Mensagens ou o menu da CLI ainda dependem de um canal disponível.
+
+### Observação e recuperação
+
+A inspeção confirma a correspondência dos PIDs de `/proc` e considera opções de montagem que podem ocultar processos. Estado negado ou malformado em uma entrada é verificado por grupo com `getpgid` quando os PIDs são comparáveis. Entradas confirmadas de outro grupo ou já desaparecidas não afetam a observação. A inspeção produz `active`, `absent_observed`, `unknown` ou `inspection_error`. `CleanupResult.complete` exige recuperação do filho direto, ausência observada no grupo original e ausência de erro registrado. Uma restrição de visibilidade pode deixar a limpeza sem confirmação enquanto o retorno normal do comando permanece disponível. Erro de inspeção ou de supervisão é evidência de falha. A leitura de `/proc` é uma observação pontual, sujeita a corridas. Os sinais continuam restritos ao grupo do líder reservado e não são derivados dos PIDs enumerados. [procfs](https://man7.org/linux/man-pages/man5/proc.5.html) · [Campos de stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) · [Namespaces de PID](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
+
+A recuperação do filho direto ocorre em todos os caminhos da limpeza com tentativa de `waitpid(pid, WNOHANG)` após o último sinal. A estrutura distingue `reaped`, `already_reaped`, `ownership_lost`, `delegated`, `pending` e `unconfirmed`. Se o filho ainda estiver ativo ou a espera falhar, um único coletor daemon pode acompanhar até 64 filhos próprios. Ao atingir o limite ou falhar a inicialização do coletor, o executor faz uma última sondagem não bloqueante e registra a pendência. `ECHILD` não gera retorno sintético. Erros originais e falhas de fechamento são preservados. [waitpid](https://man7.org/linux/man-pages/man2/waitpid.2.html)
+
+O grupo original não abrange descendentes que mudem de grupo ou sessão. Privilégios e visibilidade podem impedir confirmação. Pipes herdados por processos fora do grupo podem levar a saída parcial. O prazo não interrompe uma criação bloqueada no kernel, e o término de um processo em estado D pode ser adiado. [Estados de processo](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
 
 A instalação consentida continua pelo caminho interativo de `subprocess.run` com os descritores e grupo herdados. O executor de diagnósticos não aplica sua política de timeout, captura ou escalonamento a instaladores e sudo. A detecção de gerenciador, o consentimento, os argumentos e a verificação posterior permanecem na CLI.
 

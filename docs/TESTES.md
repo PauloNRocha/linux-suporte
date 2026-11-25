@@ -9,7 +9,7 @@ Na raiz do repositório, com Python 3.9+ e Bash:
 ```bash
 python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
-python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_diagnostics.py tests/test_suporte.py
+python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_executor_faults.py tests/test_diagnostics.py tests/test_suporte.py
 bash -n suporte.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&
 bash -n tests/test_suporte.sh
@@ -38,9 +38,11 @@ Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. 
 
 ### Executor de comandos
 
-`python3 -m unittest discover -s tests -p test_executor.py -v` executa processos locais sem rede. Um supervisor externo limita cada cenário e os filhos instalam alarmes próprios. Os testes aguardam marcadores ou pipes de sincronização para verificar saída progressiva, sinais repetidos e descendentes, sem usar serviços ou gerenciadores de pacotes reais.
+`python3 -m unittest discover -s tests -p 'test_executor*.py' -v` executa processos locais sem rede. Um supervisor externo limita cada cenário e os filhos instalam alarmes próprios. Os testes aguardam marcadores ou pipes de sincronização para verificar saída progressiva, sinais repetidos e descendentes, sem usar serviços ou gerenciadores de pacotes reais.
 
 A suíte cobre os dois pipes simultâneos, captura e truncamento, bytes inválidos, retorno real, exceção local, espera e sinais de limpeza, grupos externos, cancelamento durante o spawn, stdout e stderr parciais e Ctrl+C em pseudoterminal. A integração com Ping e Traceroute verifica que timeout não é ausência de resposta e não ativa fallback. Instalações continuam simuladas. Para a validação manual real, use o launcher com Ping e Traceroute apenas em `127.0.0.1` e `::1`, e confira as opções de sistema e rede. Pseudoterminal não equivale a homologação SSH.
+
+A revisão do executor acrescenta testes com callback bloqueado, fila saturada e CLI real com um comando sintético e pipes fechados ou sem leitor ativo. Um supervisor externo verifica o término do filho antes de voltar a ler, além do código 130 após SIGINT e SIGTERM. Fixtures cobrem permissões negadas, montagem restrita, stat malformado, perda de posse de espera e falhas de chamadas, de registro e de fechamento dos pipes. Processos experimentais têm alarme independente e o supervisor tem prazo próprio. O sistema hospedeiro não é reconfigurado.
 
 ### Regressões históricas do contrato do núcleo
 

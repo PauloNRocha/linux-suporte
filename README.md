@@ -64,7 +64,7 @@ O launcher localiza os arquivos acompanhantes pelo caminho real, inclusive quand
 
 O menu mantém as opções `1` a `4`; `0`, `q` e `Q` encerram. Após um diagnóstico, pressione Enter para voltar. Ctrl+C ou SIGTERM encerram com código 130. O fim da entrada (EOF) encerra normalmente, sem repetir o menu indefinidamente.
 
-Ping e Traceroute exibem a saída à medida que a ferramenta a disponibiliza. O prazo é de 30 segundos por família para Ping e 180 para Traceroute ou tracepath. Ao exceder o prazo, a CLI informa a interrupção e identifica a saída parcial. A instalação consentida continua no terminal, com a política interativa anterior. [Política de execução](docs/ARQUITETURA.md#executor-de-comandos).
+Ping e Traceroute exibem a saída à medida que a ferramenta a disponibiliza. O prazo é de 30 segundos por família para Ping e 180 para Traceroute ou tracepath. Ao exceder o prazo, a CLI informa a interrupção e identifica a saída parcial. Canais de saída congestionados podem perder fragmentos da apresentação. A captura e a limpeza do diagnóstico continuam. A instalação consentida continua no terminal, com a política interativa anterior. [Política de execução](docs/ARQUITETURA.md#executor-de-comandos).
 
 ## Compatibilidade com Bash
 
