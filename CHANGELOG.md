@@ -2,16 +2,19 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
-## v0.4.0 — em preparação
+## v0.4.0 - 2026-12-02
 
 - Novo executor reutilizável para comandos de diagnóstico em Linux, com estados separados para conclusão, prazo excedido, cancelamento, falha de inicialização, sinal e erro de supervisão.
 - Prazos específicos por comando e controle da sessão de diagnóstico com SIGTERM, tolerância e SIGKILL quando necessário. A CLI continua retornando 130 em SIGINT ou SIGTERM.
 - Captura simultânea de stdout e stderr com limite por fluxo, indicação de truncamento e recuperação de saída parcial. Ping e Traceroute continuam exibindo progresso.
 - Ping mantém os significados de retorno do iputils. Timeout e cancelamento são registrados separadamente. Traceroute mantém o fallback por ausência e registra conclusão do comando.
 - As coletas de sistema e rede deixam de interpretar stdout parcial ou truncado como dado confirmado. A instalação consentida mantém sua sessão e seus descritores interativos.
-
 - Supervisão preservada sob contrapressão da saída, com fila de apresentação limitada e indicadores separados da captura.
 - Observação de grupos em `/proc` distingue ausência observada, visibilidade insuficiente e erro de inspeção. Falhas de limpeza preservam a tentativa de recuperação do filho direto e registram a delegação ou a pendência.
+
+### Validação
+
+- CI com 101 testes em cada versão da matriz Python 3.9, 3.11 e 3.14, 36 verificações Bash e ShellCheck. Bash v0.2.8 conferido byte a byte. [Testes e escopo da validação](docs/TESTES.md#executor-de-comandos).
 
 ## v0.3.3 - 2026-11-24
 

@@ -38,6 +38,8 @@ Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. 
 
 ### Executor de comandos
 
+A referência da v0.4.0 é de 101 testes Python em cada versão do CI (3.9, 3.11 e 3.14), 36 verificações Bash, compilação, sintaxe individual e ShellCheck. Os cenários que simulam falhas de supervisão são separados da validação funcional com comandos reais.
+
 `python3 -m unittest discover -s tests -p 'test_executor*.py' -v` executa processos locais sem rede. Um supervisor externo limita cada cenário e os filhos instalam alarmes próprios. Os testes aguardam marcadores ou pipes de sincronização para verificar saída progressiva, sinais repetidos e descendentes, sem usar serviços ou gerenciadores de pacotes reais.
 
 A suíte cobre os dois pipes simultâneos, captura e truncamento, bytes inválidos, retorno real, exceção local, espera e sinais de limpeza, grupos externos, cancelamento durante o spawn, stdout e stderr parciais e Ctrl+C em pseudoterminal. A integração com Ping e Traceroute verifica que timeout não é ausência de resposta e não ativa fallback. Instalações continuam simuladas. Para a validação manual real, use o launcher com Ping e Traceroute apenas em `127.0.0.1` e `::1`, e confira as opções de sistema e rede. Pseudoterminal não equivale a homologação SSH.
