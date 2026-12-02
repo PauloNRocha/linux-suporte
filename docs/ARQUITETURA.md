@@ -103,45 +103,47 @@ O modelo inicial usa cinco estados:
 
 Nem todo diagnóstico precisa usar todos os estados desde o início. A distinção entre falha observada e erro de execução deve ser preservada para evitar conclusões incorretas em relatórios e fluxos guiados.
 
-### Contrato do Ping e do executor
+### Contrato de evidências do Ping
 
-`ping_check(host, family, runner)` recebe um host já validado e família `4` ou `6`. O chamador mantém a responsabilidade pela validação, pela seleção de famílias e pelo consentimento para instalar dependências. O núcleo não instala pacotes nem solicita entrada.
+`ping_check(host, family, runner)` recebe um host já validado e família 4 ou 6. O runner recebe argv e devolve `ExecutionResult` ou um `CompletedProcess` com texto capturado. `DiagnosticEvidence.details` preserva host solicitado, família, argv, código real, estado da execução, duração em segundos quando fornecida pelo executor e causa técnica. O resultado original do executor continua em `execution`. Para um adaptador legado, os fluxos textuais ficam em `stdout` e `stderr`. A propriedade `condition` descreve a observação diagnóstica da família.
 
-O runner recebe argv como lista e devolve `ExecutionResult`. O núcleo guarda o resultado em `details["execution"]`. Adaptadores que devolvem `subprocess.CompletedProcess` continuam aceitos, com evidência limitada a código e mensagem. A CLI deixa a exceção de inicialização estruturada e usa `returncode=None`, substituindo a antiga convenção de sintetizar 127. Um código 127 produzido pelo próprio processo continua sendo preservado.
+`ping_metrics.py` interpreta o rodapé da saída padrão. A CLI só formata a evidência. As contagens são inteiras. Perda e RTT são `Decimal` e preservam a precisão publicada pela ferramenta. RTT é medido em milissegundos. O campo `mdev` representa o desvio padrão populacional informado pelo iputils. Duplicatas e erros são contagens distintas quando aparecem explicitamente. Duplicatas não integram o cálculo de perda, embora suas medições possam integrar o RTT do iputils. `None` representa um valor indisponível, e zero é uma medição válida.
 
-Quando a execução conclui, Ping interpreta retorno `0` como `ok`, `1` como `fail` e os demais como `error`. Timeout é `error` de execução e cancelamento é `skipped`. A bateria para no cancelamento. No erro, conserva a causa disponível em `details["error_message"]`. O agregado mantém sucesso parcial quando alguma família responde, sem descartar as evidências individuais.
+O endereço só é preenchido quando há literal verificável no cabeçalho para a família. Mensagem ICMP de erro é preservada na saída. O total recebido vem do rodapé, sem contar linhas de erro ou deduzir quatro transmissões de `-c 4`. O parser reconhece os rótulos do iputils em C e português do Brasil e os campos comuns de rodapés exemplificados de BusyBox e GNU inetutils. A quarta medida GNU `stddev` não é publicada como mdev. A cobertura de formatos alternativos não certifica seus binários ou opções. JSON opcional de versões recentes não é requisito.
 
-`summarize_ping` consolida evidências produzidas por `ping_check`. Sem evidências, retorna `skipped`, resumo “Nenhum teste de ping foi executado”, evidências vazias e nenhuma família. Da mesma forma, `run_ping` com iterável vazio de famílias retorna `skipped` e não chama o executor. Ausência de execução não é ausência de resposta. A CLI atual seleciona ao menos uma família e mantém seu fluxo.
+`packet_state`, `rtt_state` e `availability` distinguem valor conhecido, indisponível, parcial, formato não reconhecido e valor inválido. O parser verifica faixas, ordem de RTT e igualdade aproximada da perda com as contagens, considerando precisão publicada, arredondamento e truncamento inteiro nos formatos alternativos. Em captura incompleta, conserva somente linhas terminadas e marca os dados parciais. Estatísticas ausentes, valores contraditórios e aviso explícito de endereço diferente permanecem na evidência. Perda de apresentação não altera a validade da captura. [Manual do iputils](https://man7.org/linux/man-pages/man8/ping.8.html) · [Fonte das estatísticas do iputils 20250605](https://sources.debian.org/src/iputils/3:20250605-1/ping/ping_common.c) · [Tradução pt_BR](https://raw.githubusercontent.com/iputils/iputils/20250605/po/pt_BR.po).
 
-Referências: [Python — subprocess e CompletedProcess](https://docs.python.org/3/library/subprocess.html), [iputils ping — códigos de saída](https://manpages.debian.org/trixie/iputils-ping/ping.8.en.html#EXIT_STATUS).
+Na CLI, apenas o subprocesso Ping recebe uma cópia do ambiente com `LC_MESSAGES=C` e `LC_NUMERIC=C`. O valor efetivo das demais categorias é mantido quando há `LC_ALL`. A categoria de caracteres e os argumentos do destino são preservados para não alterar o tratamento de nomes internacionalizados. A saída técnica do Ping pode aparecer em inglês, com o resumo em português. Os demais diagnósticos e a instalação interativa conservam o ambiente herdado. [Precedência de localidade no Linux](https://man7.org/linux/man-pages/man7/locale.7.html).
 
-### Contrato de Traceroute/tracepath
+### Condições e consolidação
 
-`trace_check(host, family, runner, command_exists)` recebe o mesmo host já validado, família `4`/`6` e contrato de executor do Ping. O detector injetado `command_exists(name)` informa a disponibilidade das ferramentas: `traceroute` tem prioridade; `tracepath` é escolhido somente na ausência dele. Retorno não zero não aciona fallback nem repetição automática. A instalação opcional continua sob responsabilidade da CLI, com consentimento.
+Retorno normal 0, com recepção comprovada, indica resposta e pode coexistir com perda. Retorno normal 1, com transmissão comprovada e zero respostas, indica ausência de resposta naquela amostra. Ausência ou inconsistência na evidência disponível produz condição inconclusiva. Timeout, cancelamento, falha de inicialização e erro de execução conservam seus estados e causas. Timeout não equivale a 100% de perda. O código real fica disponível para consumidores técnicos.
 
-A evidência contém host, família, ferramenta (`tool`), argumentos (`command`), código (`returncode`) e `destination_reached`. Este último permanece `None`: esta etapa não interpreta os saltos e não determina chegada ao destino. A CLI apresenta stdout e stderr à medida que recebe os dados. O resultado estruturado de execução mantém os dois fluxos, com limite de captura. A interpretação dos saltos continua pendente.
+O agregado expõe `outcome`, famílias solicitadas, executadas e não executadas, evidência de cada família, motivo de interrupção e `complete`. Este último indica que todas as famílias solicitadas tiveram um processo executado e que a bateria não foi cancelada. A qualidade dos dados permanece nos estados individuais. `details["families"]` conserva as famílias que têm evidência. Um cancelamento impede novas execuções, tem precedência sobre o agregado e preserva as respostas anteriores. A CLI mostra o resumo disponível e mantém código 130 ao sair por SIGINT ou SIGTERM.
 
-| Condição | Estado | Limite da conclusão |
+| IPv4 | IPv6 | Ping agregado |
 | --- | --- | --- |
-| Comando retorna zero | `ok` | Execução encerrada com retorno zero; não comprova destino alcançado, resposta de saltos ou saúde da rota |
-| Comando retorna valor não zero | `error` | Execução terminou com retorno não zero; preservar código e causa disponível, sem inferir falta de conectividade |
-| Falha local ao iniciar | `error` | Código `None` e exceção preservada |
-| Timeout | `error` | Registrar o limite e as saídas parciais |
-| Cancelamento | `skipped` | Preservar a evidência disponível e parar a bateria |
-| Nenhuma ferramenta disponível | `error` | Diagnóstico solicitado não pôde iniciar; ferramenta e retorno são `None`, comando vazio, motivo explícito |
-| Nenhuma família/evidência solicitada | `skipped` | Nenhum teste executado; não consultar ferramentas nem executar comandos |
+| Respondeu | Respondeu | Sucesso integral |
+| Respondeu | Sem resposta, timeout ou erro | Sucesso parcial |
+| Sem resposta | Sem resposta | Nenhuma resposta |
+| Sem resposta | Erro | Inconclusivo |
+| Timeout ou erro | Timeout ou erro | Inconclusivo |
+| Cancelado | Não executado | Cancelado |
+| Respondeu | Cancelado | Cancelado, com a resposta anterior preservada |
 
-`summarize_trace` recebe evidências de `trace_check`. Mantém `ok` agregado quando ao menos uma execução retorna zero, conservando os erros das outras famílias. A CLI apresenta “Execução do traceroute concluída” e mantém avisos individuais. `run_trace` devolve o agregado das famílias executadas até eventual cancelamento, sem interface.
+O status amplo agora é `warning` para sucesso parcial e `skipped` para cancelamento, inclusive após uma resposta. Consumidores devem preferir `outcome` para a classificação da bateria e `condition` por família. Um processo inexistente não ganha código sintético de retorno. Uma bateria sem famílias retorna `not_run`.
 
-A classificação de Traceroute não reutiliza a regra `1 = nenhuma resposta` do Ping. As ferramentas não oferecem essa mesma semântica: por exemplo, o código do iputils tracepath encerra com zero após atingir o limite de saltos. `fail` e `warning` não são inferidos a partir do texto nesta extração. Interpretar respostas de saltos e chegada ao destino exige um contrato posterior, com fontes e testes específicos.
+### Contrato de Traceroute e tracepath
 
-Referências consultadas em 15/09/2026: [manual do Traceroute no Debian](https://manpages.debian.org/trixie/traceroute/traceroute.1.en.html), [manual do tracepath no Debian](https://manpages.debian.org/trixie/iputils-tracepath/tracepath.8.en.html), [implementação upstream de tracepath](https://github.com/iputils/iputils/blob/master/tracepath.c).
+`trace_check(host, family, runner, command_exists)` mantém prioridade de Traceroute. Usa tracepath somente quando Traceroute está ausente. Erro, timeout e cancelamento mantêm a evidência de execução sem novas tentativas automáticas. A consolidação distingue conclusão, conclusão parcial, timeout, erro, cancelamento e ausência de execução. `destination_reached` permanece `None`. O resumo informa que a chegada é indeterminada. A interpretação de saltos e a saúde de roteadores ficam fora deste contrato. [Traceroute](https://man7.org/linux/man-pages/man8/traceroute.8.html) · [tracepath](https://man7.org/linux/man-pages/man8/tracepath.8.html).
+
+As coletas de sistema e rede apresentam valores e configurações encontrados. Gateways e servidores DNS configurados não constituem testes de acessibilidade ou resolução.
 
 ## Executor de comandos
 
 ### Contrato e prazos
 
-`execute(argv, timeout=..., cancellation=..., on_output=...)` executa argv sem shell e com stdin fechado para o diagnóstico. `ExecutionResult` contém argumentos, estado, código real ou `None`, sinal derivado de código negativo, início em segundos Unix, duração monotônica, prazo configurado, exceção, causa de cancelamento, stdout, stderr, truncamento por fluxo, indicador de saída parcial, estado da apresentação e evidência da limpeza.
+`execute(argv, timeout=..., cancellation=..., on_output=..., env=...)` executa argv sem shell e com stdin fechado para o diagnóstico. `ExecutionResult` contém argumentos, estado, código real ou `None`, sinal derivado de código negativo, início em segundos Unix, duração monotônica, prazo configurado, exceção, causa de cancelamento, stdout, stderr, truncamento por fluxo, indicador de saída parcial, estado da apresentação e evidência da limpeza.
 
 | Estado | Significado |
 | --- | --- |
@@ -255,7 +257,7 @@ A referência organiza a tela em cabeçalho com nome e versão, menu numerado co
 
 ### Segunda etapa: resumo alimentado pelo núcleo
 
-O resumo deve consumir evidências estruturadas produzidas pelo mesmo núcleo usado pela CLI e por futuros relatórios ou interfaces. Quantidade de pacotes, perda e RTT do Ping ainda precisam ser extraídos e testados no núcleo antes de aparecerem em um painel resumido. A interface não deve interpretar a saída bruta dos comandos para criar uma segunda lógica de diagnóstico.
+O resumo textual da candidata já consome evidências de pacotes, perda e RTT do núcleo. Um painel futuro poderá reutilizar esses campos e preservar as mesmas condições e limitações do resultado.
 
 A apresentação deve respeitar os limites de cada evidência:
 

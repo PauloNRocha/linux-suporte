@@ -42,7 +42,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 | Prioridade | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Próxima | Estruturar evidências e métricas dos diagnósticos | Consolidar resultados, métricas de Ping e distinções entre sucesso integral, parcial, resultado inconclusivo e cancelamento |
+| Em revisão | Consolidar evidências e métricas dos diagnósticos | Métricas de Ping, resumo por família, cancelamento e distinção entre resultados parciais e inconclusivos |
 | Após consolidar as métricas | Modernizar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
 | Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
 | Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |

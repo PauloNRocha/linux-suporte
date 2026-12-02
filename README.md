@@ -3,6 +3,7 @@
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
 - Versão publicada `v0.4.0` — executor reutilizável com prazos, cancelamento e captura limitada. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.4.0).
+- Candidata em revisão `v0.5.0` — evidências de execução e resumos por família.
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -79,7 +80,7 @@ O uso existente como biblioteca também permanece disponível:
 source suporte.sh
 ```
 
-Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` nesta árvore inicia a aplicação **Python v0.4.0**. Importar `suporte` ou `executor` não inicia o programa nem registra sinais.
+Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` nesta árvore inicia a aplicação **Python v0.5.0**. Importar `suporte` ou `executor` não inicia o programa nem registra sinais.
 
 ## Testes e paridade
 
@@ -117,13 +118,32 @@ Para manter a `main` estável, alterações devem ser feitas em branches própri
 
 Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
 
-## Mudanças da v0.4.0
+## Resumos dos diagnósticos
 
-O executor distingue conclusão, timeout, cancelamento, falha de inicialização, término por sinal e erro de supervisão. Captura stdout e stderr em paralelo e retém até 256 KiB por fluxo. A apresentação progressiva tem limite próprio e pode descartar fragmentos quando o canal está congestionado. [Changelog](CHANGELOG.md) · [Contrato e limites operacionais](docs/ARQUITETURA.md#executor-de-comandos).
+O Ping exibe pacotes, perda e RTT por família quando há dados verificáveis. A saída técnica pode aparecer em inglês para estabilizar o formato do Ping. O resumo permanece em português. Exemplo ilustrativo com resposta IPv4 e IPv6 sem resposta:
+
+```text
+IPv4
+  Transmitidos: 4
+  Recebidos: 4
+  Perda: 0%
+  RTT médio: 0,041 ms
+  Resultado: Destino respondeu.
+
+IPv6
+  Transmitidos: 4
+  Recebidos: 0
+  Perda: 100%
+  RTT: Indisponível
+  Resultado: Nenhuma resposta ICMP recebida durante o teste.
+Resultado geral: Sucesso parcial.
+```
+
+Timeout e cancelamento permanecem separados da ausência de resposta. O Traceroute resume a conclusão da execução e mantém a chegada ao destino como indeterminada. A captura técnica é limitada a 256 KiB por fluxo, com indicação de truncamento. [Contrato do núcleo](docs/ARQUITETURA.md#contrato-de-evidências-do-ping) · [Changelog](CHANGELOG.md).
 
 ## Limites preservados e ajustes pontuais
 
-- No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, basta uma família ter esse resultado para o agregado positivo, e as falhas individuais continuam visíveis.
+- No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, o resumo diferencia sucesso integral, sucesso parcial, inconclusão e cancelamento, preservando as evidências por família.
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
 - Em Ping e Traceroute, use IPv4 com quatro octetos decimais de 0 a 255, sem zeros à esquerda, como `127.0.0.1`. Essa regra também vale para a parte IPv4 de um endereço como `::ffff:127.0.0.1`. A CLI Python recusa formatos abreviados, inteiros, octais, hexadecimais e mistos antes do diagnóstico. A biblioteca Bash histórica conserva suas regras originais.
