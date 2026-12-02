@@ -5,19 +5,37 @@
 # Licença: MIT
 """Migração da v0.2.8: biblioteca padrão e comandos nativos do Linux."""
 
+import errno
+import io
 import ipaddress
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
+import socket
+import stat
 import subprocess
 import sys
 from urllib.parse import unquote
 
 import diagnostics as diag
+import executor as ex
 
-VERSION = "0.3.3"
+VERSION = "0.4.0"
+
+COMMAND_TIMEOUTS = {
+    "clear": 3,
+    "lscpu": 10,
+    "free": 10,
+    "df": 15,
+    "ip": 10,
+    "resolvectl": 10,
+    "ping": 30,
+    "traceroute": 180,
+    "tracepath": 180,
+}
+_active_cancellation = None
 
 
 def message(prefix, text, color, error=False):
@@ -64,30 +82,96 @@ def has_cmd(command):
     return shutil.which(command) is not None
 
 
-def run_command(args, capture=False, quiet_error=False, capture_stderr=False):
-    """Nunca interpreta argumentos como shell; falhas locais são recuperáveis."""
-    stderr_target = subprocess.PIPE if capture_stderr else (
-        subprocess.DEVNULL if quiet_error else None
-    )
+def _write_progress(stream, text):
+    """Entrega um fragmento sem mudar as flags dos descritores herdados."""
+    if stream is None:
+        raise OSError(errno.EBADF, "Fluxo de saída indisponível")
+    if isinstance(stream, io.StringIO):
+        stream.write(text)
+        return True
+    data = text.encode(stream.encoding or "utf-8", errors=stream.errors or "replace")
+    fd = stream.fileno()
+    mode = os.fstat(fd).st_mode
     try:
-        completed = subprocess.run(
-            args, check=False, text=True, errors="replace",
-            stdout=subprocess.PIPE if capture else None,
-            stderr=stderr_target,
-        )
+        if stat.S_ISSOCK(mode):
+            with socket.socket(fileno=os.dup(fd)) as channel:
+                return channel.send(data, socket.MSG_DONTWAIT) == len(data)
+        if stat.S_ISFIFO(mode) or stat.S_ISCHR(mode):
+            # Reabre com descrição própria. dup() + set_blocking mudaria
+            # O_NONBLOCK também no descritor que a CLI e o shell compartilham.
+            target = os.open(f"/proc/self/fd/{fd}", os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+        else:
+            target = os.dup(fd)
+        try:
+            return os.write(target, data) == len(data)
+        finally:
+            os.close(target)
+    except BlockingIOError:
+        return False
+
+
+def _notice(text, *, error=False):
+    prefix, color = ("[X]", 31) if error else ("[!]", 33)
+    streams = (sys.stderr, sys.stdout) if error else (sys.stdout, sys.stderr)
+    for stream in streams:
+        try:
+            label = f"\033[{color}m{prefix}\033[0m" if stream is not None and stream.isatty() else prefix
+            if _write_progress(stream, f"{label} {text}\n"):
+                return
+        except (OSError, ValueError):
+            continue
+
+
+def run_command(args, capture=False, quiet_error=False):
+    """Aplica a política da CLI aos comandos de diagnóstico e coleta."""
+    global _active_cancellation
+    cancellation = ex.Cancellation()
+    streams = {}
+    if not capture:
+        streams["stdout"] = sys.stdout
+    if not quiet_error:
+        streams["stderr"] = sys.stderr
+
+    _active_cancellation = cancellation
+    try:
+        result = ex.execute(args, timeout=COMMAND_TIMEOUTS[args[0]],
+                            cancellation=cancellation,
+                            on_output=lambda name, text: _write_progress(streams[name], text),
+                            output_streams=streams)
+    finally:
+        _active_cancellation = None
+
+    if result.cleanup is not None and not result.cleanup.complete:
+        _notice(f"Não foi possível confirmar a limpeza do grupo de '{args[0]}'.")
+    if result.output_partial or result.stdout_truncated or result.stderr_truncated:
+        _notice(f"A saída capturada de '{args[0]}' está parcial ou foi truncada.")
+    if result.presentation is not None and not result.presentation.complete:
+        _notice(f"A apresentação de '{args[0]}' perdeu fragmentos ou não pôde ser confirmada.")
+    problem = diag.execution_problem(result)
+    if problem and result.state != ex.CANCELLED:
+        _notice(f"Não foi possível executar ou concluir '{args[0]}'. {problem}", error=True)
+    if cancellation.reason is not None or result.state == ex.CANCELLED:
+        raise KeyboardInterrupt
+    return result
+
+
+def _command_ok(result):
+    return diag.execution_problem(result) is None and result.returncode == 0
+
+
+def _complete_stdout(result):
+    if _command_ok(result) and not getattr(result, "stdout_truncated", False):
+        return result.stdout or ""
+    return ""
+
+
+def _run_install_command(args):
+    """Preserva descritores, grupo e política de espera do instalador consentido."""
+    try:
+        return subprocess.run(args, check=False).returncode == 0
     except OSError as exc:
-        error_message = f"{type(exc).__name__}: {exc}"
-        err(f"Não foi possível executar '{args[0]}': {exc}")
-        return subprocess.CompletedProcess(
-            args,
-            127,
-            stdout="" if capture else None,
-            stderr=error_message,
-        )
-    if capture_stderr and completed.stderr:
-        sys.stderr.write(completed.stderr)
-        sys.stderr.flush()
-    return completed
+        err(f"Não foi possível executar '{args[0]}'. {exc}")
+        return False
 
 
 def detect_pkg_manager():
@@ -118,7 +202,7 @@ def install_pkg(package):
             return False
         args.insert(0, "sudo")
     print(f">>> Instalando pacote '{package}' via {pm}...", flush=True)
-    if run_command(args).returncode:
+    if not _run_install_command(args):
         err(f"Falha ao instalar '{package}'.")
         return False
     ok(f"Pacote '{package}' instalado.")
@@ -253,20 +337,10 @@ def choose_protocol(host):
 
 def _run_trace(ipver, host):
     """Mantém o retorno booleano do helper antigo, usando o núcleo estruturado."""
-    evidence = diag.trace_check(host, int(ipver[1:]), _run_trace_command, has_cmd)
+    evidence = diag.trace_check(host, int(ipver[1:]), run_command, has_cmd)
     if evidence.details["tool"] is None:
         err(evidence.details["error_message"])
     return evidence.status == diag.STATUS_OK
-
-
-def _run_trace_command(args):
-    """Preserva stderr na evidência e mantém os saltos no terminal."""
-    return run_command(args, capture_stderr=True)
-
-
-def _run_ping_command(args):
-    """Captura o erro para o resultado estruturado sem escondê-lo da CLI."""
-    return run_command(args, capture_stderr=True)
 
 
 def _network_test(trace=False):
@@ -290,14 +364,14 @@ def _network_test(trace=False):
     for family in families:
         if trace:
             print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
-            evidence = diag.trace_check(host, family, _run_trace_command, has_cmd)
+            evidence = diag.trace_check(host, family, run_command, has_cmd)
             trace_evidence.append(evidence)
             if evidence.details["tool"] is None:
                 err(evidence.details["error_message"])
             result = evidence.status == diag.STATUS_OK
         else:
             print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
-            evidence = diag.ping_check(host, family, _run_ping_command)
+            evidence = diag.ping_check(host, family, run_command)
             ping_evidence.append(evidence)
             result = evidence.status == diag.STATUS_OK
         if not result:
@@ -343,23 +417,29 @@ def _cpu_model(text):
 def info_sistema():
     header("Informações do Sistema")
     print(">>> Informações de Hardware")
-    cpu = _cpu_model(run_command(["lscpu"], capture=True).stdout) if has_cmd("lscpu") else ""
+    cpu = _cpu_model(_complete_stdout(run_command(["lscpu"], capture=True))) if has_cmd("lscpu") else ""
     cpu = cpu or _cpu_model(read_file("/proc/cpuinfo"))
     print(f"CPU: {cpu or 'Não foi possível detectar'}\n\nMemória RAM:", flush=True)
     if has_cmd("free"):
-        if run_command(["free", "-h"]).returncode:
+        if not _command_ok(run_command(["free", "-h"])):
             warn("'free' falhou")
     else:
         warn("'free' não encontrado")
     print("\nDisco rígido:", flush=True)
     if has_cmd("df"):
         result = run_command(["df", "-h", "--total"], capture=True)
-        if result.returncode:
+        if diag.execution_problem(result):
+            warn("Uso de disco indisponível.")
+        elif result.returncode:
             warn("'df --total' não disponível; mostrando visão padrão:")
-            if run_command(["df", "-h"]).returncode:
+            if not _command_ok(run_command(["df", "-h"])):
                 warn("'df' falhou")
-        elif result.stdout.splitlines():
-            print(result.stdout.splitlines()[-1])
+        else:
+            lines = _complete_stdout(result).splitlines()
+            if lines:
+                print(lines[-1])
+            else:
+                warn("Uso de disco indisponível.")
     else:
         warn("'df' não encontrado")
 
@@ -373,16 +453,16 @@ def info_rede():
     for family in (4, 6):
         print(f"Endereços IPv{family}:")
         result = run_command(["ip", "-o", f"-{family}", "addr", "show"], capture=True)
-        if result.returncode:
+        if not _command_ok(result) or getattr(result, "stdout_truncated", False):
             warn(f"Falha ao listar endereços IPv{family}.")
-        for line in result.stdout.splitlines():
+        for line in _complete_stdout(result).splitlines():
             fields = line.split()
             if len(fields) >= 4:
                 print(f"{fields[1]}: {fields[3]}")
     for family in (4, 6):
         result = run_command(["ip", f"-{family}", "route", "show", "default"], capture=True, quiet_error=True)
         gateway = "N/D"
-        for line in result.stdout.splitlines():
+        for line in _complete_stdout(result).splitlines():
             fields = line.split()
             if "via" in fields and fields.index("via") + 1 < len(fields):
                 gateway = fields[fields.index("via") + 1]
@@ -390,7 +470,7 @@ def info_rede():
         print(f"Gateway IPv{family}: {gateway}")
     print("\nDNS:", flush=True)
     if has_cmd("resolvectl"):
-        if run_command(["resolvectl", "dns"]).returncode:
+        if not _command_ok(run_command(["resolvectl", "dns"])):
             warn("'resolvectl dns' falhou")
     else:
         content = read_file("/etc/resolv.conf")
@@ -422,7 +502,9 @@ def main():
 
 
 def _interrupt(signum, frame):
-    raise KeyboardInterrupt
+    if _active_cancellation is None:
+        raise KeyboardInterrupt
+    _active_cancellation.cancel(signal.Signals(signum).name)
 
 
 def cli():
@@ -434,7 +516,7 @@ def cli():
         print("\nSaindo: fim da entrada.")
         return 0
     except KeyboardInterrupt:
-        warn("Interrompido")
+        _notice("Interrompido")
         return 130
     finally:
         for sig, handler in previous.items():

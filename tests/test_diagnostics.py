@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock, call
 
 import diagnostics as d
+import executor as ex
 
 
 def completed(code=0, stderr=""):
@@ -12,6 +13,23 @@ def completed(code=0, stderr=""):
 
 
 class PingCoreTests(unittest.TestCase):
+    def test_timeout_is_execution_error_even_with_ping_no_reply_code(self):
+        execution = ex.ExecutionResult((), ex.TIMEOUT, 0, 30, 30, returncode=1, stderr="parcial")
+        result = d.run_ping("example.com", (4,), Mock(return_value=execution))
+        self.assertEqual(result.status, d.STATUS_ERROR)
+        evidence = result.evidence[0]
+        self.assertIn("Tempo limite", evidence.details["error_message"])
+        self.assertIs(evidence.details["execution"], execution)
+        self.assertNotIn("Nenhum ping", result.summary)
+
+    def test_cancelled_battery_stops_before_next_family(self):
+        execution = ex.ExecutionResult((), ex.CANCELLED, 0, 0, 30, cancellation_reason="SIGINT")
+        runner = Mock(return_value=execution)
+        result = d.run_ping("example.com", (4, 6), runner)
+        self.assertEqual(result.status, d.STATUS_SKIPPED)
+        self.assertIn("cancelado", result.summary)
+        runner.assert_called_once_with(["ping", "-4", "-c", "4", "example.com"])
+
     def test_ping_check_returns_structured_evidence(self):
         runner = Mock(return_value=completed())
 
@@ -139,6 +157,16 @@ class PingCoreTests(unittest.TestCase):
 
 
 class TraceCoreTests(unittest.TestCase):
+    def test_timeout_does_not_use_fallback(self):
+        execution = ex.ExecutionResult((), ex.TIMEOUT, 0, 180, 180, returncode=0, output_partial=True)
+        exists = Mock(return_value=True)
+        runner = Mock(return_value=execution)
+        result = d.run_trace("::1", (6,), runner, exists)
+        self.assertEqual(result.status, d.STATUS_ERROR)
+        self.assertIn("Tempo limite", result.evidence[0].details["error_message"])
+        exists.assert_called_once_with("traceroute")
+        runner.assert_called_once_with(["traceroute", "-6", "::1"])
+
     def test_trace_check_records_tool_family_and_command(self):
         for tool in ("traceroute", "tracepath"):
             for family in (4, 6):

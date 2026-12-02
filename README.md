@@ -2,7 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão publicada `v0.3.3` — estabilização da entrada de destinos e da validação Bash. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.3.3).
+- Versão publicada `v0.4.0` — executor reutilizável com prazos, cancelamento e captura limitada. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.4.0).
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -63,6 +63,8 @@ O launcher localiza os arquivos acompanhantes pelo caminho real, inclusive quand
 
 O menu mantém as opções `1` a `4`; `0`, `q` e `Q` encerram. Após um diagnóstico, pressione Enter para voltar. Ctrl+C ou SIGTERM encerram com código 130. O fim da entrada (EOF) encerra normalmente, sem repetir o menu indefinidamente.
 
+Ping e Traceroute exibem a saída à medida que a ferramenta a disponibiliza. O prazo é de 30 segundos por família para Ping e 180 para Traceroute ou tracepath. Ao exceder o prazo, a CLI informa a interrupção e identifica a saída parcial. Canais de saída congestionados podem perder fragmentos da apresentação. A captura e a limpeza do diagnóstico continuam. A instalação consentida continua no terminal, com a política interativa anterior. [Política de execução](docs/ARQUITETURA.md#executor-de-comandos).
+
 ## Compatibilidade com Bash
 
 A implementação original foi preservada integralmente e pode ser executada com:
@@ -77,7 +79,7 @@ O uso existente como biblioteca também permanece disponível:
 source suporte.sh
 ```
 
-Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` inicia o **Python v0.3.3**. Essa distinção é intencional para manter compatibilidade; novos consumidores Python podem importar `suporte` sem iniciar o programa ou registrar sinais.
+Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` nesta árvore inicia a aplicação **Python v0.4.0**. Importar `suporte` ou `executor` não inicia o programa nem registra sinais.
 
 ## Testes e paridade
 
@@ -98,7 +100,7 @@ O repositório também usa GitHub Actions. Todo Pull Request direcionado à `mai
 
 O CI verifica a compatibilidade da aplicação com o mínimo declarado e duas versões posteriores. O suporte upstream do Python 3.9 terminou. Use um interpretador que ainda receba atualizações de segurança, seja do projeto Python ou do fornecedor da distribuição. Veja o [parecer de compatibilidade](docs/TESTES.md#compatibilidade-com-python).
 
-Veja a [matriz de paridade e o roteiro de validação manual](docs/TESTES.md). Os testes passaram localmente com Python 3.12.3. O usuário relatou aprovação dos testes manuais no Ubuntu, incluindo conectividade, menu, sistema e rede. Debian, Fedora/RHEL e Arch Linux não foram homologados separadamente; os fluxos de instalação continuam validados por mocks.
+Na v0.4.0, o CI executa 101 testes Python por versão da matriz e 36 verificações Bash. A validação funcional local abrange Ubuntu, loopback IPv4/IPv6, sistema e rede, redirecionamento e pseudoterminal. Instalações usam mocks. SSH real e outras distribuições ainda aguardam homologação. [Matriz de paridade e roteiro de validação](docs/TESTES.md).
 
 ## Documentação do projeto
 
@@ -115,9 +117,9 @@ Para manter a `main` estável, alterações devem ser feitas em branches própri
 
 Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
 
-## Mudanças da v0.3.3
+## Mudanças da v0.4.0
 
-A extração de destinos preserva o host quando o caminho ou a consulta contêm outra URL. Espaços internos no endereço, controles embutidos, literais IP malformados e portas inválidas são recusados antes de executar Ping ou Traceroute. Veja o [changelog](CHANGELOG.md) para o histórico das entregas.
+O executor distingue conclusão, timeout, cancelamento, falha de inicialização, término por sinal e erro de supervisão. Captura stdout e stderr em paralelo e retém até 256 KiB por fluxo. A apresentação progressiva tem limite próprio e pode descartar fragmentos quando o canal está congestionado. [Changelog](CHANGELOG.md) · [Contrato e limites operacionais](docs/ARQUITETURA.md#executor-de-comandos).
 
 ## Limites preservados e ajustes pontuais
 

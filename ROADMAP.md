@@ -22,7 +22,7 @@ Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramen
 - Preservar testes individuais mesmo quando existirem fluxos automatizados mais completos.
 - Permitir aprofundar uma categoria sem obrigar o usuário a executar um diagnóstico completo.
 
-## Funcionalidades publicadas até a v0.3.3
+## Funcionalidades publicadas até a v0.4.0
 
 A implementação principal está em Python, com compatibilidade preservada com a referência Bash v0.2.8. O projeto já possui:
 
@@ -30,6 +30,8 @@ A implementação principal está em Python, com compatibilidade preservada com 
 - resultados e evidências estruturados para Ping, distinguindo sucesso, ausência de resposta, erro e teste não executado;
 - Traceroute/tracepath integrado ao núcleo estruturado, com fallback por ausência e evidências de execução, sem inferir chegada ao destino;
 - informações de sistema e rede;
+- executor reutilizável com prazos por diagnóstico, cancelamento cooperativo e supervisão de grupos de processos;
+- captura limitada de stdout e stderr, evidência de limpeza e apresentação progressiva com indicação de descarte;
 - validação de destinos em URLs, com IPv4 decimal convencional também em endereços IPv6 com parte IPv4;
 - tratamento de dependências e instalação opcional mediante consentimento;
 - testes automatizados Python e Bash, com validação individual da sintaxe dos scripts;
@@ -40,8 +42,8 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 | Prioridade | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Próxima | Melhorar o executor de comandos | Limites por diagnóstico, cancelamento, sinais, processos descendentes e saídas parciais |
-| Após a revisão do executor | Evoluir o núcleo e melhorar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
+| Próxima | Estruturar evidências e métricas dos diagnósticos | Consolidar resultados, métricas de Ping e distinções entre sucesso integral, parcial, resultado inconclusivo e cancelamento |
+| Após consolidar as métricas | Modernizar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
 | Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
 | Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
 | Conforme necessidade de distribuição | Simplificar instalação e ampliar homologação | Matriz real de distribuições e requisitos documentados |
@@ -50,7 +52,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 ## Estabilização e qualidade
 
 - Corrigir defeitos reproduzidos, registrar regressões e reduzir testes intermitentes.
-- Revisar limites de execução, capacidade de cancelamento, sinais e limpeza de processos por tipo de diagnóstico.
+- Validar limites de execução, cancelamento, sinais e limpeza de processos por diagnóstico, incluindo homologação em outras distribuições e SSH autorizado.
 - Manter CI, documentação, evidência de validação e política de versão alinhados.
 
 ## Evolução do núcleo de diagnóstico
@@ -62,6 +64,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 ## Modernização da CLI
 
 - Começar por cabeçalho, seções, parâmetros e atalhos contextuais, mantendo menu numerado e Enter.
+- Recuperar e revisar os protótipos visuais originais ao iniciar a modernização.
 - Preservar a saída simples em SSH, com entrada e saída redirecionadas e em terminais estreitos.
 - Apresentar resumo por família ao lado ou abaixo da saída técnica quando as métricas estiverem disponíveis no núcleo. Diferenciar execução concluída de chegada ao destino e dados configurados de funcionamento testado.
 - Avaliar setas, campos editáveis e seletores conforme necessidades de uso. A direção visual está descrita na [arquitetura da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli).

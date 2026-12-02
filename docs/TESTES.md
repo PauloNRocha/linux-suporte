@@ -1,4 +1,4 @@
-# Checklist de Testes - Suporte Linux v0.3.3
+# Checklist de Testes - Suporte Linux v0.4.0
 
 Migração de linguagem baseada na tag `v0.2.8` (commit `ec22d4ec28ee99fe13a68763d648b0733b9785a2`). O Bash de referência está integralmente preservado em `legacy/suporte-v0.2.8.sh`. Esta matriz registra paridade automatizada; não certifica funcionamento em distribuições ou redes não testadas.
 
@@ -9,7 +9,7 @@ Na raiz do repositório, com Python 3.9+ e Bash:
 ```bash
 python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
-python3 -m py_compile diagnostics.py suporte.py tests/test_diagnostics.py tests/test_suporte.py
+python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_executor_faults.py tests/test_diagnostics.py tests/test_suporte.py
 bash -n suporte.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&
 bash -n tests/test_suporte.sh
@@ -32,11 +32,21 @@ Resultado local da base v0.3.0 em 09/09/2026: **49 testes Python passaram**, com
 
 Validação automatizada da v0.3.1 em 15/09/2026: **57 testes Python passaram** no CI com Python 3.11 e Python 3.14. A regressão Bash e o ShellCheck também passaram. Esse resultado cobre o núcleo estruturado de Ping e os casos adicionais de classificação/preservação de erros introduzidos após a v0.3.0.
 
-A regressão Bash mantém 36 verificações. Na v0.3.3, a verificação de `source` passou a falhar se qualquer comparação de opção ou trap falhar. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.3.3`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
+A regressão Bash mantém 36 verificações. Na v0.3.3, a verificação de `source` passou a falhar se qualquer comparação de opção ou trap falhar. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.4.0`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
 
 Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
 
-### Regressões do contrato do núcleo
+### Executor de comandos
+
+A referência da v0.4.0 é de 101 testes Python em cada versão do CI (3.9, 3.11 e 3.14), 36 verificações Bash, compilação, sintaxe individual e ShellCheck. Os cenários que simulam falhas de supervisão são separados da validação funcional com comandos reais.
+
+`python3 -m unittest discover -s tests -p 'test_executor*.py' -v` executa processos locais sem rede. Um supervisor externo limita cada cenário e os filhos instalam alarmes próprios. Os testes aguardam marcadores ou pipes de sincronização para verificar saída progressiva, sinais repetidos e descendentes, sem usar serviços ou gerenciadores de pacotes reais.
+
+A suíte cobre os dois pipes simultâneos, captura e truncamento, bytes inválidos, retorno real, exceção local, espera e sinais de limpeza, grupos externos, cancelamento durante o spawn, stdout e stderr parciais e Ctrl+C em pseudoterminal. A integração com Ping e Traceroute verifica que timeout não é ausência de resposta e não ativa fallback. Instalações continuam simuladas. Para a validação manual real, use o launcher com Ping e Traceroute apenas em `127.0.0.1` e `::1`, e confira as opções de sistema e rede. Pseudoterminal não equivale a homologação SSH.
+
+A revisão do executor acrescenta testes com callback bloqueado, fila saturada e CLI real com um comando sintético e pipes fechados ou sem leitor ativo. Um supervisor externo verifica o término do filho antes de voltar a ler, além do código 130 após SIGINT e SIGTERM. Fixtures cobrem permissões negadas, montagem restrita, stat malformado, perda de posse de espera e falhas de chamadas, de registro e de fechamento dos pipes. Processos experimentais têm alarme independente e o supervisor tem prazo próprio. O sistema hospedeiro não é reconfigurado.
+
+### Regressões históricas do contrato do núcleo
 
 Validação local adicional em 15/09/2026: **61 testes Python passaram**. As quatro novas verificações cobrem:
 
@@ -45,7 +55,7 @@ Validação local adicional em 15/09/2026: **61 testes Python passaram**. As qua
 - `test_ping_runner_preserves_process_status_and_error_evidence`: o adaptador real da CLI preserva os retornos `0`, `1`, `2` e `127` e as mensagens produzidas pelo processo;
 - `test_ping_runner_converts_local_errors_without_losing_the_cause`: `FileNotFoundError` e `PermissionError` simulados chegam ao resultado estruturado como `error`, com tipo e mensagem preservados.
 
-Os testes do adaptador substituem somente `subprocess.run` por mock; a passagem entre CLI e núcleo é exercitada. Não realizam instalação nem acesso à rede. A regra de sucesso parcial e a CLI continuam cobertas pela suíte existente.
+Esses resultados são históricos. Os testes atuais do adaptador usam mocks do novo executor e verificam a exceção estruturada com retorno `None`. A regra de sucesso parcial permanece coberta.
 
 ### Extração de Traceroute/tracepath na v0.3.2
 
@@ -95,11 +105,11 @@ A matriz cobre 3.9, 3.11 e 3.14. A homologação dos binários de diagnóstico c
 
 No CI, o job de Python 3.9 usa `ubuntu-24.04`, que tem um artefato compatível no `setup-python`. Os jobs de 3.11 e 3.14 usam `ubuntu-latest`. [Manifesto de versões do GitHub Actions](https://github.com/actions/python-versions/blob/main/versions-manifest.json).
 
-### Matriz de paridade: v0.2.8 Bash versus v0.3.3 Python
+### Matriz de paridade: v0.2.8 Bash versus v0.4.0 Python
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.
 
-| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.3.3 | Teste correspondente | Resultado |
+| Funcionalidade | Comportamento Bash v0.2.8 | Comportamento Python v0.4.0 | Teste correspondente | Resultado |
 | --- | --- | --- | --- | --- |
 | Menu e saída | Opções 1–4; 0/q/Q saem | Mesmas opções e despacho | `test_menu_exit_and_dispatch` | Passou |
 | Falhas recuperáveis | Entrada/opção inválida e falhas retornam ao menu | Mesmo fluxo, sem traceback por falha externa | `test_menu_recovers_invalid_option_input_and_command_failure`, `test_os_errors_recover` | Passou |
@@ -143,7 +153,7 @@ Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes es
 4. A limpeza de tela ocorre somente em TTY. Cores seguem o stream correspondente (stdout/stderr). Avisos adicionais cobrem falhas de `free`, listagem de endereços e `resolvectl`.
 5. Instalação requer o mesmo consentimento e mantém os mesmos comandos. Não foram executadas instalações reais. Os comandos são encontrados pelo PATH do ambiente, como no Bash; execute o checkout e use PATH de confiança, especialmente se autorizar sudo.
 6. A estrutura IP é validada com `ipaddress`. A CLI exige a grafia decimal convencional para IPv4, inclusive dentro de IPv6. Formas numéricas inválidas ou ambíguas são recusadas em vez de serem tratadas como hostnames. Para um nome curto exclusivamente numérico, use o nome completo com sufixo inequívoco, como `127.intra.`, se estiver configurado, ou informe o IPv4 convencional.
-7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.3.3. Não há tradução das funções Bash para chamadas Python dentro do shell.
+7. `source suporte.sh` oferece a biblioteca Bash antiga, com versão interna 0.2.8; a execução normal oferece Python 0.4.0. Não há tradução das funções Bash para chamadas Python dentro do shell.
 8. Desde a v0.3.1, o Ping classifica `returncode 1` como ausência de resposta (`fail`) e outros retornos como erro (`error`), preservando a mensagem disponível em `stderr` ou a exceção local do processo.
 9. Na v0.3.2, baterias vazias de Ping/Traceroute retornam `skipped`. Traceroute registra execução e causa do erro; código zero não confirma chegada ao destino.
 10. Na v0.3.3, IPs literais malformados, portas inválidas e controles embutidos são recusados antes de executar comandos. Nomes válidos continuam sujeitos à resolução configurada no sistema.

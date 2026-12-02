@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 import suporte as s
 
@@ -56,6 +56,11 @@ def completed(args=None, code=0, stdout="", stderr=None):
     return subprocess.CompletedProcess(args or [], code, stdout=stdout, stderr=stderr)
 
 
+def execution(args, code=0, **changes):
+    state = changes.pop("state", s.ex.COMPLETED)
+    return s.ex.ExecutionResult(tuple(args), state, 0, 0, 30, code, **changes)
+
+
 class QuietTest(unittest.TestCase):
     def setUp(self):
         self.stack = contextlib.ExitStack()
@@ -64,12 +69,13 @@ class QuietTest(unittest.TestCase):
         self.stack.enter_context(contextlib.redirect_stdout(self.out))
         self.stack.enter_context(contextlib.redirect_stderr(self.err))
         # Uma falha de mock jamais deve alcançar comandos/instalações reais.
-        self.external = self.stack.enter_context(patch.object(s.subprocess, "run", side_effect=AssertionError("Comando externo não mockado")))
+        self.external = self.stack.enter_context(patch.object(s.subprocess, "run", side_effect=AssertionError("Instalação não mockada")))
+        self.managed = self.stack.enter_context(patch.object(s.ex, "execute", side_effect=AssertionError("Diagnóstico não mockado")))
 
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.3.3")
+        self.assertEqual(s.VERSION, "0.4.0")
 
     def test_host(self):
         for value, expected in HOSTS.items():
@@ -196,17 +202,17 @@ class DependencyTests(QuietTest):
     def test_install_commands_root_and_sudo(self):
         for pm in ("apt", "apt-get", "dnf", "yum", "pacman"):
             for uid in (0, 1000):
-                with self.subTest(pm=pm, uid=uid), patch.object(s, "detect_pkg_manager", return_value=pm), patch.object(s.os, "geteuid", return_value=uid), patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", return_value=completed()) as run:
+                with self.subTest(pm=pm, uid=uid), patch.object(s, "detect_pkg_manager", return_value=pm), patch.object(s.os, "geteuid", return_value=uid), patch.object(s, "has_cmd", return_value=True), patch.object(s.subprocess, "run", return_value=completed()) as run:
                     self.assertTrue(s.install_pkg("traceroute"))
                     args = [pm, "-S", "--noconfirm", "traceroute"] if pm == "pacman" else [pm, "install", "-y", "traceroute"]
-                    run.assert_called_once_with((["sudo"] if uid else []) + args)
+                    run.assert_called_once_with((["sudo"] if uid else []) + args, check=False)
 
     def test_install_failure_no_sudo_no_manager(self):
         with patch.object(s, "detect_pkg_manager", return_value=""):
             self.assertFalse(s.install_pkg("traceroute"))
         with patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s.os, "geteuid", return_value=1000), patch.object(s, "has_cmd", return_value=False):
             self.assertFalse(s.install_pkg("traceroute"))
-        with patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s.os, "geteuid", return_value=0), patch.object(s, "run_command", return_value=completed(code=1)):
+        with patch.object(s, "detect_pkg_manager", return_value="apt"), patch.object(s.os, "geteuid", return_value=0), patch.object(s.subprocess, "run", return_value=completed(code=1)):
             self.assertFalse(s.install_pkg("traceroute"))
 
 
@@ -215,14 +221,14 @@ class DiagnosticTests(QuietTest):
         for host, answers, families in (("8.8.8.8", [], (4,)), ("::", [], (6,)), ("fe80::1%eth0", [], (6,)), ("https://[::1]:443/x", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
             with self.subTest(host=host, families=families), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run:
                 s.teste_ping()
-                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)], capture_stderr=True) for f in families])
+                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)]) for f in families])
 
     def test_trace_calls_and_precedence(self):
         for tool in ("traceroute", "tracepath"):
             for host, answers, families in (("8.8.8.8", [], (4,)), ("::1", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
                 with patch.object(s, "has_cmd", side_effect=lambda c: c == tool or (tool == "traceroute" and c == "tracepath")), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run, patch.object(s, "ensure_cmd") as ensure:
                     s.teste_traceroute()
-                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host], capture_stderr=True) for f in families])
+                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host]) for f in families])
                     ensure.assert_not_called()
 
     def test_trace_absence_and_install(self):
@@ -233,11 +239,17 @@ class DiagnosticTests(QuietTest):
             self.assertFalse(s._run_trace("-4", "example.com"))
         with patch.object(s, "has_cmd", side_effect=[False, False, True]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command", return_value=completed()) as run:
             s.teste_traceroute()
-            run.assert_called_once_with(["traceroute", "-6", "::1"], capture_stderr=True)
+            run.assert_called_once_with(["traceroute", "-6", "::1"])
 
     def test_trace_cli_preserves_partial_result_and_original_error(self):
         message = "traceroute: não há endereço para a família solicitada\n"
-        self.external.side_effect = [completed(), completed(code=2, stderr=message)]
+        def managed(args, **options):
+            code = 2 if "-6" in args else 0
+            if code:
+                options["on_output"]("stderr", message)
+            return execution(args, code, stderr=message if code else "")
+
+        self.managed.side_effect = managed
         with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", "3"]), patch.object(s.diag, "summarize_trace", wraps=s.diag.summarize_trace) as summarize:
             s.teste_traceroute()
 
@@ -247,11 +259,9 @@ class DiagnosticTests(QuietTest):
         self.assertIn(message, self.err.getvalue())
         self.assertIn("[OK] Execução do traceroute concluída.", self.out.getvalue())
         self.assertIn("Falha ao executar traceroute IPv6", self.out.getvalue())
-        for invocation in self.external.call_args_list:
-            self.assertFalse(invocation.kwargs["check"])
-            self.assertIsNone(invocation.kwargs["stdout"])
-            self.assertEqual(invocation.kwargs["stderr"], subprocess.PIPE)
-            self.assertNotIn("shell", invocation.kwargs)
+        for invocation in self.managed.call_args_list:
+            self.assertEqual(invocation.kwargs["timeout"], 180)
+            self.assertIsInstance(invocation.kwargs["cancellation"], s.ex.Cancellation)
 
     def test_trace_tool_disappearing_after_prompt_is_recoverable(self):
         with patch.object(s, "has_cmd", side_effect=[True, False, False]), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command") as run:
@@ -293,6 +303,7 @@ class DiagnosticTests(QuietTest):
                     self.assertEqual(s.main(), 0)
                     choose.assert_not_called()
                     self.external.assert_not_called()
+                    self.managed.assert_not_called()
                     self.assertIn("IPv4 em formato decimal", self.err.getvalue())
                     self.assertIn("nenhum diagnóstico foi executado", self.err.getvalue())
                     self.assertEqual(self.out.getvalue().count("Escolha uma opção:"), 2)
@@ -311,6 +322,24 @@ class DiagnosticTests(QuietTest):
 
 
 class InformationTests(QuietTest):
+    def test_incomplete_collection_does_not_interpret_partial_stdout(self):
+        timeout = execution(["df"], 0, state=s.ex.TIMEOUT, stdout="parcial disk", output_partial=True)
+        truncated = execution(["ip"], 0, stdout="1: iface inet6 2001:db8::10/64",
+                              stdout_truncated=True)
+        run = Mock(side_effect=[timeout, truncated, truncated, truncated, truncated, completed()])
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(s, "has_cmd", side_effect=lambda tool: tool not in ("lscpu", "free")))
+            stack.enter_context(patch.object(s, "read_file", return_value=""))
+            stack.enter_context(patch.object(s, "run_command", run))
+            s.info_sistema()
+            s.info_rede()
+        output = self.out.getvalue()
+        self.assertIn("Uso de disco indisponível", output)
+        self.assertIn("Gateway IPv4: N/D", output)
+        self.assertNotIn("2001:db8", output)
+        self.assertNotIn("parcial disk", output)
+        self.assertNotIn(call(["df", "-h"]), run.call_args_list)
+
     def test_system_commands_and_cpu_languages(self):
         for key in ("Model name", "Nome do modelo"):
             with patch.object(s, "has_cmd", return_value=True), patch.object(s, "run_command", side_effect=[completed(stdout=f"{key}: CPU exemplo\n"), completed(), completed(stdout="header\n/dev/a 1G\ntotal 1G\n")]) as run:
@@ -389,80 +418,58 @@ class InformationTests(QuietTest):
 
 class RuntimeTests(QuietTest):
     def test_run_command_argument_boundaries(self):
-        self.external.side_effect = None
-        self.external.return_value = completed()
-        args = ["ping", "-4", "-c", "4", "example;$(touch marker)"]
-        s.run_command(args)
-        self.external.assert_called_once_with(args, check=False, text=True, errors="replace", stdout=None, stderr=None)
+        args = ["ping", "-4", "-c", "4", "example;literal"]
+        self.managed.side_effect = None
+        self.managed.return_value = execution(args)
+        self.assertEqual(s.run_command(args).args, tuple(args))
+        self.assertEqual(self.managed.call_args.args, (args,))
+        self.assertEqual(self.managed.call_args.kwargs["timeout"], 30)
 
     def test_os_errors_recover(self):
         for error in (FileNotFoundError("ausente"), PermissionError("negado")):
-            self.external.side_effect = error
+            self.managed.side_effect = None
+            self.managed.return_value = execution(["ping"], None, state=s.ex.START_ERROR, exception=error)
             result = s.run_command(["ping"], capture=True)
-            self.assertEqual(result.returncode, 127)
-            self.assertIn(type(error).__name__, result.stderr)
-            self.assertIn(str(error), result.stderr)
+            self.assertIsNone(result.returncode)
+            self.assertIs(result.exception, error)
             self.assertIn("Não foi possível executar", self.err.getvalue())
+            self.assertIn(str(error), self.err.getvalue())
 
     def test_ping_runner_preserves_process_status_and_error_evidence(self):
         args = ["ping", "-4", "-c", "4", "example.com"]
-        cases = (
-            (0, None, s.diag.STATUS_OK),
-            (1, "", s.diag.STATUS_FAIL),
-            (2, "ping: falha temporária na resolução\n", s.diag.STATUS_ERROR),
-            (127, "ping: comando indisponível\n", s.diag.STATUS_ERROR),
-        )
-        for code, message, status in cases:
+        for code, status in ((0, s.diag.STATUS_OK), (1, s.diag.STATUS_FAIL),
+                             (2, s.diag.STATUS_ERROR), (127, s.diag.STATUS_ERROR)):
             with self.subTest(code=code):
-                self.external.side_effect = None
-                self.external.return_value = completed(args, code, stderr=message)
-
-                evidence = s.diag.ping_check("example.com", 4, s._run_ping_command)
-
+                result = execution(args, code, stderr="mensagem do processo")
+                self.managed.side_effect = None
+                self.managed.return_value = result
+                evidence = s.diag.ping_check("example.com", 4, s.run_command)
                 self.assertEqual(evidence.status, status)
                 self.assertEqual(evidence.details["returncode"], code)
+                self.assertIs(evidence.details["execution"], result)
                 if status == s.diag.STATUS_ERROR:
-                    self.assertEqual(evidence.details["error_message"], message.strip())
-                self.external.assert_called_with(
-                    args, check=False, text=True, errors="replace",
-                    stdout=None, stderr=subprocess.PIPE,
-                )
+                    self.assertEqual(evidence.details["error_message"], result.stderr)
 
-    def test_ping_runner_converts_local_errors_without_losing_the_cause(self):
-        for error in (FileNotFoundError("ping ausente"), PermissionError("execução negada")):
-            with self.subTest(error=type(error).__name__):
-                self.external.side_effect = error
-
-                result = s.diag.run_ping("example.com", (4,), s._run_ping_command)
-
-                self.assertEqual(result.status, s.diag.STATUS_ERROR)
-                evidence = result.evidence[0]
-                self.assertEqual(evidence.status, s.diag.STATUS_ERROR)
-                self.assertEqual(evidence.details["returncode"], 127)
-                self.assertEqual(
-                    evidence.details["error_message"], f"{type(error).__name__}: {error}",
-                )
-
-    def test_trace_runner_preserves_local_exception_in_structured_result(self):
-        for tool in ("traceroute", "tracepath"):
-            for error in (FileNotFoundError("binário ausente"), PermissionError("execução negada")):
-                with self.subTest(tool=tool, error=type(error).__name__):
-                    self.external.side_effect = error
-                    with patch.object(s, "has_cmd", side_effect=lambda name: name == tool):
-                        result = s.diag.run_trace("::1", (6,), s._run_trace_command, s.has_cmd)
-
-                    self.assertEqual(result.status, s.diag.STATUS_ERROR)
-                    evidence = result.evidence[0]
-                    self.assertEqual(evidence.details["tool"], tool)
-                    self.assertEqual(evidence.details["returncode"], 127)
-                    self.assertEqual(evidence.details["error_message"], f"{type(error).__name__}: {error}")
-                    self.assertIsNone(evidence.details["destination_reached"])
+    def test_ping_and_trace_preserve_local_exception_without_inventing_returncode(self):
+        for error in (FileNotFoundError("ausente"), PermissionError("execução negada")):
+            self.managed.side_effect = (
+                lambda args, **_: execution(args, None, state=s.ex.START_ERROR, exception=error)
+            )
+            evidence = s.diag.run_ping("example.com", (4,), s.run_command).evidence[0]
+            trace = s.diag.run_trace("::1", (6,), s.run_command, lambda tool: True).evidence[0]
+            for item in (evidence, trace):
+                self.assertEqual(item.status, s.diag.STATUS_ERROR)
+                self.assertIsNone(item.details["returncode"])
+                self.assertEqual(item.details["error_message"], f"{type(error).__name__}: {error}")
+            self.assertIsNone(trace.details["destination_reached"])
 
     def test_menu_recovers_after_trace_process_error(self):
-        self.external.side_effect = PermissionError("execução negada")
+        error = PermissionError("execução negada")
+        self.managed.side_effect = (
+            lambda args, **_: execution(args, None, state=s.ex.START_ERROR, exception=error)
+        )
         with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["2", "::1", "", "q"]):
             self.assertEqual(s.main(), 0)
-
         self.assertIn("erro de execução", self.out.getvalue())
         self.assertIn("execução negada", self.err.getvalue())
         self.assertIn("Saindo...", self.out.getvalue())
@@ -516,6 +523,7 @@ class RuntimeTests(QuietTest):
             importlib.reload(s)
             signals.assert_not_called()
             self.external.assert_not_called()
+            self.managed.assert_not_called()
             self.assertEqual(self.out.getvalue(), "")
 
     def test_message_colors_only_tty(self):
@@ -604,11 +612,11 @@ class BashParityTests(unittest.TestCase):
     def test_launcher_from_other_directory_with_spaces(self):
         import shutil
         with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py"):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.3.3", result.stdout)
+            self.assertIn("v0.4.0", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -619,7 +627,7 @@ class BashParityTests(unittest.TestCase):
             repo = base / "repo com espaços"
             repo.mkdir()
             (repo / "legacy").mkdir()
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "legacy/suporte-v0.2.8.sh"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "legacy/suporte-v0.2.8.sh"):
                 shutil.copyfile(ROOT / name, repo / name)
             absolute = base / "absoluto"
             absolute.symlink_to(repo / "suporte.sh")
@@ -635,7 +643,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.3.3", result.stdout)
+                    self.assertIn("v0.4.0", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM
