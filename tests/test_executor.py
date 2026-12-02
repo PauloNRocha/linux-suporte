@@ -234,6 +234,16 @@ class ExecutorTests(unittest.TestCase):
             assert ex.execute(fixture("slow"), timeout=2).returncode == 0
         """)
 
+    def test_explicit_environment_reaches_child_without_mutating_parent(self):
+        self.supervise("""
+            before = os.environ.copy()
+            env = {**before, "SUPORTE_FIXTURE_VALUE": "child"}
+            args = [sys.executable, "-c", "import os; print(os.environ['SUPORTE_FIXTURE_VALUE'])"]
+            result = ex.execute(args, timeout=2, env=env)
+            assert result.state == ex.COMPLETED and result.stdout == "child\\n", result
+            assert os.environ.copy() == before
+        """)
+
     def test_startup_errors_and_real_signal_codes(self):
         self.supervise("""
             with tempfile.TemporaryDirectory() as tmp:

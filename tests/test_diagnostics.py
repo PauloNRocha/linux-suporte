@@ -8,8 +8,14 @@ import diagnostics as d
 import executor as ex
 
 
-def completed(code=0, stderr=""):
-    return subprocess.CompletedProcess([], code, stderr=stderr)
+def completed(code=0, stderr="", stdout=None):
+    return subprocess.CompletedProcess([], code, stdout=stdout, stderr=stderr)
+
+
+def ping_data(code):
+    received = 4 if code == 0 else 0
+    loss = 0 if received else 100
+    return f"--- example.com ping statistics ---\n4 packets transmitted, {received} received, {loss}% packet loss\n"
 
 
 class PingCoreTests(unittest.TestCase):
@@ -31,7 +37,7 @@ class PingCoreTests(unittest.TestCase):
         runner.assert_called_once_with(["ping", "-4", "-c", "4", "example.com"])
 
     def test_ping_check_returns_structured_evidence(self):
-        runner = Mock(return_value=completed())
+        runner = Mock(return_value=completed(stdout=ping_data(0)))
 
         evidence = d.ping_check("example.com", 4, runner)
 
@@ -48,7 +54,7 @@ class PingCoreTests(unittest.TestCase):
         )
 
     def test_ping_check_records_no_reply_as_failure(self):
-        evidence = d.ping_check("example.com", 6, Mock(return_value=completed(1)))
+        evidence = d.ping_check("example.com", 6, Mock(return_value=completed(1, stdout=ping_data(1))))
 
         self.assertEqual(evidence.status, d.STATUS_FAIL)
         self.assertEqual(evidence.details["returncode"], 1)
@@ -88,7 +94,8 @@ class PingCoreTests(unittest.TestCase):
                 self.assertEqual(result.status, d.STATUS_SKIPPED)
                 self.assertEqual(result.summary, "Nenhum teste de ping foi executado.")
                 self.assertEqual(result.evidence, ())
-                self.assertEqual(result.details, {"host": "example.com", "families": ()})
+                self.assertEqual(result.details["families_requested"], ())
+                self.assertFalse(result.details["complete"])
 
     def test_run_ping_without_families_does_not_call_runner(self):
         for families in ([], (), iter(())):
@@ -108,8 +115,8 @@ class PingCoreTests(unittest.TestCase):
 
         result = d.summarize_ping("example.com", [failed, succeeded])
 
-        self.assertEqual(result.status, d.STATUS_OK)
-        self.assertEqual(result.summary, "Teste de ping concluído com sucesso.")
+        self.assertEqual(result.status, d.STATUS_WARNING)
+        self.assertEqual(result.outcome, d.PARTIAL_SUCCESS)
         self.assertEqual(result.evidence, (failed, succeeded))
         self.assertEqual(result.details["families"], (4, 6))
 
@@ -122,7 +129,7 @@ class PingCoreTests(unittest.TestCase):
         self.assertEqual(result.status, d.STATUS_ERROR)
         self.assertEqual(
             result.summary,
-            "Não foi possível concluir o teste de ping devido a erro de execução.",
+            "Resultado inconclusivo.",
         )
         self.assertEqual(result.evidence, (failed, execution_error))
         self.assertEqual(result.details["families"], (4, 6))
@@ -133,11 +140,11 @@ class PingCoreTests(unittest.TestCase):
 
         result = d.summarize_ping("example.com", [execution_error, succeeded])
 
-        self.assertEqual(result.status, d.STATUS_OK)
-        self.assertEqual(result.summary, "Teste de ping concluído com sucesso.")
+        self.assertEqual(result.status, d.STATUS_WARNING)
+        self.assertEqual(result.outcome, d.PARTIAL_SUCCESS)
 
     def test_run_ping_executes_all_families_and_reports_total_failure(self):
-        runner = Mock(side_effect=[completed(1), completed(1)])
+        runner = Mock(side_effect=[completed(1, stdout=ping_data(1))] * 2)
 
         result = d.run_ping("example.com", (4, 6), runner)
 
@@ -151,7 +158,7 @@ class PingCoreTests(unittest.TestCase):
         self.assertEqual(result.status, d.STATUS_FAIL)
         self.assertEqual(
             result.summary,
-            "Nenhum ping obteve resposta. Verifique o host ou a conectividade.",
+            "Nenhuma resposta nas famílias testadas.",
         )
         self.assertEqual(result.details["families"], (4, 6))
 
@@ -201,7 +208,7 @@ class TraceCoreTests(unittest.TestCase):
 
                 self.assertEqual(result.status, d.STATUS_OK)
                 self.assertIsNone(evidence.details["destination_reached"])
-                self.assertEqual(result.summary, "Execução do traceroute concluída.")
+                self.assertEqual(result.summary, "Execução concluída.")
 
     def test_nonzero_returns_preserve_errors_and_do_not_trigger_fallback(self):
         for tool in ("traceroute", "tracepath"):
@@ -243,12 +250,13 @@ class TraceCoreTests(unittest.TestCase):
                 runner = Mock(side_effect=[completed(code, "erro" if code else "") for code in codes])
                 result = d.run_trace("example.com", (4, 6), runner, Mock(return_value=True))
 
-                self.assertEqual(result.status, d.STATUS_OK if 0 in codes else d.STATUS_ERROR)
+                expected = d.STATUS_OK if codes == (0, 0) else d.STATUS_WARNING if 0 in codes else d.STATUS_ERROR
+                self.assertEqual(result.status, expected)
                 self.assertEqual(tuple(item.details["returncode"] for item in result.evidence), codes)
                 self.assertEqual(result.details["families"], (4, 6))
                 self.assertEqual(runner.call_count, 2)
                 if 0 not in codes:
-                    self.assertEqual(result.summary, "Não foi possível concluir o traceroute devido a erro de execução.")
+                    self.assertEqual(result.summary, "Erro de execução do Traceroute.")
 
     def test_trace_without_families_is_skipped(self):
         runner, exists = Mock(), Mock()
@@ -261,6 +269,119 @@ class TraceCoreTests(unittest.TestCase):
         self.assertEqual(result.evidence, ())
         self.assertEqual(result.details["families"], ())
 
+
+class DiagnosticOutcomeTests(unittest.TestCase):
+    def test_required_ping_aggregation_matrix(self):
+        reply = completed(stdout=ping_data(0))
+        fail = completed(1, stdout=ping_data(1))
+        error = completed(2, stderr="falha temporária na resolução")
+        timeout = ex.ExecutionResult((), ex.TIMEOUT, 0, 31, 30, returncode=-15,
+                                     stdout=ping_data(1), output_partial=True)
+        cancel = ex.ExecutionResult((), ex.CANCELLED, 0, 1, 30, returncode=-15,
+                                    output_partial=True, cancellation_reason="SIGINT")
+        for values, expected in (
+            ([reply, reply], d.SUCCESS),
+            ([reply, fail], d.PARTIAL_SUCCESS),
+            ([reply, timeout], d.PARTIAL_SUCCESS),
+            ([reply, error], d.PARTIAL_SUCCESS),
+            ([fail, fail], d.NO_RESPONSE),
+            ([fail, error], d.INCONCLUSIVE),
+            ([timeout, timeout], d.INCONCLUSIVE),
+            ([error, error], d.INCONCLUSIVE),
+            ([cancel], d.CANCELLED),
+            ([reply, cancel], d.CANCELLED),
+        ):
+            with self.subTest(values=values):
+                run = Mock(side_effect=values)
+                result = d.run_ping("example.com", (4, 6), run)
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual(result.details["families_requested"], (4, 6))
+                self.assertEqual(result.details["families_executed"], (4, 6)[:len(values)])
+                self.assertEqual(result.details["families_not_executed"], (6,) if len(values) == 1 else ())
+                self.assertEqual(result.details["complete"], expected != d.CANCELLED)
+                self.assertEqual(run.call_count, len(values))
+                for evidence, original in zip(result.evidence, values):
+                    if original is error:
+                        self.assertEqual(evidence.condition, d.EXECUTION_ERROR)
+                        self.assertEqual(evidence.details["error_message"], original.stderr)
+                    if original is timeout:
+                        self.assertEqual(evidence.condition, d.TIMEOUT)
+                        self.assertEqual(evidence.details["metrics"].packets.received, 0)
+                if expected == d.CANCELLED:
+                    self.assertEqual(result.details["interruption_reason"], "SIGINT")
+                    self.assertEqual(result.status, d.STATUS_SKIPPED)
+                    if len(values) == 2:
+                        self.assertEqual(result.evidence[0].condition, d.REPLIED)
+
+    def test_ping_condition_does_not_certify_missing_or_conflicting_evidence(self):
+        cases = (
+            (completed(1), d.INCONCLUSIVE),
+            (completed(0, stdout="formato alheio"), d.INCONCLUSIVE),
+            (completed(1, stdout=ping_data(0)), d.INCONCLUSIVE),
+            (completed(0, stdout=ping_data(1)), d.INCONCLUSIVE),
+            (completed(1, stdout="--- example.com ping statistics ---\n0 packets transmitted, 0 received\n"), d.INCONCLUSIVE),
+            (completed(0, stdout="(DIFFERENT ADDRESS!)\n" + ping_data(0)), d.INCONCLUSIVE),
+            (completed(0, stdout=ping_data(0).replace("4 received, 0%", "3 received, 25%")), d.REPLIED_WITH_LOSS),
+        )
+        for original, expected in cases:
+            with self.subTest(original=original):
+                evidence = d.ping_check("example.com", 4, Mock(return_value=original))
+                self.assertEqual(evidence.condition, expected)
+
+    def test_presentation_loss_and_unknown_cleanup_are_not_capture_loss(self):
+        presentation = ex.PresentationResult(("stdout",), 5, 0, None, None, None)
+        cleanup = ex.CleanupResult(False, False, ex.REAPED, ex.GroupObservation(ex.GROUP_UNKNOWN))
+        original = ex.ExecutionResult((), ex.COMPLETED, 0, 3, 30, returncode=0,
+                                      stdout=ping_data(0), cleanup=cleanup, presentation=presentation)
+        evidence = d.ping_check("example.com", 4, Mock(return_value=original))
+        self.assertIs(evidence.details["execution"], original)
+        self.assertEqual(evidence.condition, d.REPLIED)
+        self.assertEqual(evidence.details["duration"], 3)
+        self.assertFalse(cleanup.complete)
+        self.assertFalse(presentation.complete)
+
+    def test_truncated_capture_preserves_partially_known_counts(self):
+        original = ex.ExecutionResult((), ex.COMPLETED, 0, 3, 30, returncode=0,
+                                      stdout=ping_data(0), stdout_truncated=True)
+        evidence = d.ping_check("example.com", 4, Mock(return_value=original))
+        self.assertEqual(evidence.condition, d.INCONCLUSIVE)
+        self.assertEqual(evidence.details["metrics"].packet_state, "partial")
+        self.assertEqual(evidence.details["metrics"].packets.received, 4)
+        self.assertEqual(evidence.details["returncode"], 0)
+
+    def test_cancellation_between_families_and_before_start(self):
+        for pre in (True, False):
+            token = ex.Cancellation()
+            def reply(_):
+                token.cancel("SIGTERM")
+                return completed(stdout=ping_data(0))
+            if pre:
+                token.cancel("SIGTERM")
+            runner = Mock(side_effect=reply)
+            result = d.run_ping("example.com", (4, 6), runner, cancellation=token)
+            self.assertEqual(result.outcome, d.CANCELLED)
+            self.assertEqual(result.details["families_executed"], () if pre else (4,))
+            self.assertEqual(result.details["families_not_executed"], (4, 6) if pre else (6,))
+            self.assertEqual(runner.call_count, 0 if pre else 1)
+
+    def test_trace_cancel_timeout_and_missing_tools_never_claim_arrival(self):
+        timeout = ex.ExecutionResult((), ex.TIMEOUT, 0, 180, 180, returncode=-15)
+        cancel = ex.ExecutionResult((), ex.CANCELLED, 0, 1, 30, returncode=-15,
+                                    cancellation_reason="SIGTERM")
+        for results, expected in (([completed(), cancel], d.CANCELLED),
+                                  ([completed(), timeout], d.PARTIAL_COMPLETION),
+                                  ([timeout, timeout], d.TIMEOUT)):
+            exists = Mock(return_value=True)
+            checked = d.run_trace("example.com", (4, 6), Mock(side_effect=results), exists)
+            self.assertEqual(checked.outcome, expected)
+            self.assertEqual(len(checked.evidence), 2)
+            self.assertEqual(exists.call_args_list, [call("traceroute"), call("traceroute")])
+            self.assertTrue(all(item.details["destination_reached"] is None for item in checked.evidence))
+        run = Mock()
+        absent = d.run_trace("::1", (6,), run, Mock(return_value=False))
+        run.assert_not_called()
+        self.assertEqual(absent.details["families_not_executed"], (6,))
+        self.assertFalse(absent.details["complete"])
 
 if __name__ == "__main__":
     unittest.main()
