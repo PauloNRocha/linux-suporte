@@ -119,6 +119,7 @@ class PingMetricsTests(unittest.TestCase):
         self.assertEqual(pm.parse_ping(output, 6).address, "fe80::1%eth0")
         other = pm.parse_ping(output, 4)
         self.assertIsNone(other.address)
+        self.assertEqual(other.reported_address, "fe80::1%eth0")
         self.assertTrue(other.address_conflict)
         self.assertEqual(other.packets.loss_percent, Decimal("33.3333"))
 

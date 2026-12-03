@@ -218,6 +218,48 @@ class DependencyTests(QuietTest):
 
 
 class DiagnosticTests(QuietTest):
+    def test_icmp_error_without_echo_reply_preserves_original_error_and_no_response(self):
+        error = "From 192.0.2.1 icmp_seq=1 Destination Host Unreachable"
+        text = error + "\n" + ping_data(1).replace("0 received,", "0 received, +4 errors,")
+
+        def managed(args, **options):
+            options["on_output"]("stdout", text)
+            return execution(args, 1, stdout=text)
+
+        self.managed.side_effect = managed
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["lab.test", "1"]):
+            s.teste_ping()
+        output = self.out.getvalue()
+        self.assertIn(error, output)
+        self.assertIn("Erros reportados: 4", output)
+        self.assertIn("Nenhuma resposta ao Ping recebida durante o teste.", output)
+        self.assertNotIn("Destino respondeu", output)
+
+    def test_conflict_summary_distinguishes_reported_address_and_reply_source(self):
+        cases = (
+            ("192.0.2.40", "64 bytes from 192.0.2.41: icmp_seq=1 (DIFFERENT ADDRESS!)\n"),
+            ("2001:db8::40", ""),
+        )
+        for address, warning in cases:
+            with self.subTest(address=address):
+                self.out.seek(0)
+                self.out.truncate()
+                text = f"PING lab.test ({address}) 56 data bytes\n" + warning + ping_data(0)
+
+                def managed(args, **options):
+                    options["on_output"]("stdout", text)
+                    return execution(args, 0, stdout=text)
+
+                self.managed.side_effect = managed
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["lab.test", "1"]):
+                    s.teste_ping()
+                output = self.out.getvalue()
+                self.assertIn(text, output)
+                self.assertIn(f"Endereço informado pelo comando: {address}", output)
+                self.assertIn("Inconsistência de endereço. Origem das respostas indeterminada.", output)
+                self.assertIn("Resultado geral: Resultado inconclusivo.", output)
+                self.assertNotIn("Destino respondeu", output)
+
     def test_progressive_ping_and_partial_summary_show_zero_and_unavailable(self):
         def managed(args, **options):
             code = 1 if args[1] == "-6" else 0

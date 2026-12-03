@@ -29,7 +29,7 @@ PARTIAL_COMPLETION = "partial_completion"
 PING_CONDITIONS = {
     REPLIED: "Destino respondeu.",
     REPLIED_WITH_LOSS: "Destino respondeu com perda nesta amostra.",
-    NO_RESPONSE: "Nenhuma resposta ICMP recebida durante o teste.",
+    NO_RESPONSE: "Nenhuma resposta ao Ping recebida durante o teste.",
     INCONCLUSIVE: "Resultado inconclusivo.",
     TIMEOUT: "Tempo limite atingido. Resposta inconclusiva.",
     CANCELLED: "Execução cancelada.",

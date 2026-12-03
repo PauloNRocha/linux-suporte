@@ -112,9 +112,17 @@ def _write_progress(stream, text):
         return False
 
 
-def _notice(text, *, error=False):
+def _try_progress(stream, text):
+    """Tenta apresentar texto sem propagar falhas do canal para o diagnóstico."""
+    try:
+        return _write_progress(stream, text)
+    except (OSError, ValueError):
+        return False
+
+
+def _notice(text, *, error=False, prefer_stderr=False):
     prefix, color = ("[X]", 31) if error else ("[!]", 33)
-    streams = (sys.stderr, sys.stdout) if error else (sys.stdout, sys.stderr)
+    streams = (sys.stderr, sys.stdout) if error or prefer_stderr else (sys.stdout, sys.stderr)
     for stream in streams:
         try:
             label = f"\033[{color}m{prefix}\033[0m" if stream is not None and stream.isatty() else prefix
@@ -350,7 +358,7 @@ def extrair_host(entrada):
 def choose_protocol(host):
     for valid, choice, family in ((is_ipv4_literal, "1", 4), (is_ipv6_literal, "2", 6)):
         if valid(host):
-            print(f">>> Endereço IPv{family} detectado; usando IPv{family} automaticamente.")
+            _try_progress(sys.stdout, f">>> Endereço IPv{family} detectado; usando IPv{family} automaticamente.\n")
             return choice
     while True:
         print("Escolha o protocolo:\n1) IPv4\n2) IPv6\n3) Ambos (padrão)")
@@ -382,8 +390,11 @@ def _format_number(value):
 
 def _ping_summary_lines(metrics):
     lines = []
-    if metrics.address is not None:
-        lines.append(f"  Endereço utilizado: {metrics.address}")
+    reported = metrics.reported_address or metrics.address
+    if reported is not None:
+        lines.append(f"  Endereço informado pelo comando: {reported}")
+    if metrics.address_conflict:
+        lines.append("  Inconsistência de endereço. Origem das respostas indeterminada.")
     if metrics.availability != pm.KNOWN:
         lines.append(f"  Métricas: {_METRIC_LABELS[metrics.availability]}")
     if metrics.packets is not None:
@@ -432,14 +443,15 @@ def _show_battery(result, trace):
     color = {diag.STATUS_OK: 32, diag.STATUS_WARNING: 33, diag.STATUS_ERROR: 31}.get(result.status)
     if trace and result.status == diag.STATUS_OK:
         color = None
-    if color and sys.stdout is not None and sys.stdout.isatty():
-        summary = f"\033[{color}m{summary}\033[0m"
-    lines.extend((f"Resultado geral: {summary}", ""))
-    # O resumo no cancelamento também respeita a contrapressão do canal.
     try:
-        _write_progress(sys.stdout, "\n".join(lines))
+        if color and sys.stdout is not None and sys.stdout.isatty():
+            summary = f"\033[{color}m{summary}\033[0m"
+        lines.extend((f"Resultado geral: {summary}", ""))
+        if _write_progress(sys.stdout, "\n".join(lines)):
+            return
     except (OSError, ValueError):
         pass
+    _notice("Não foi possível exibir o resumo completo do diagnóstico.", prefer_stderr=True)
 
 
 def _network_test(trace=False):
@@ -463,9 +475,11 @@ def _network_test(trace=False):
     def runner(args):
         family = args[1][1:]
         if trace:
-            print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
+            text = f">>> Rastreando rota IPv{family} até {host}..."
         else:
-            print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
+            text = f">>> Testando conectividade IPv{family} com {host}..."
+        # O handler cooperativo registra o sinal sem interromper escritas bloqueantes.
+        _try_progress(sys.stdout, text + "\n")
         return run_command(args, cancellation=cancellation)
 
     with _cancellation_scope(cancellation):
@@ -474,8 +488,8 @@ def _network_test(trace=False):
         else:
             result = diag.run_ping(host, families, runner, cancellation=cancellation)
         _show_battery(result, trace)
-    if cancellation.reason is not None or result.outcome == diag.CANCELLED:
-        raise KeyboardInterrupt
+        if cancellation.reason is not None or result.outcome == diag.CANCELLED:
+            raise KeyboardInterrupt
 
 
 def teste_ping():

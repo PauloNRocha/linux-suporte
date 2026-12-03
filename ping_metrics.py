@@ -40,6 +40,7 @@ class PingMetrics:
     rtt_state: str = UNAVAILABLE
     availability: str = UNAVAILABLE
     address_conflict: bool = False
+    reported_address: Optional[str] = None
 
 
 _HEADER = re.compile(r"PING[ \t]+[^()]+?\(([^()\s]+)\):?(?=[ \t]|$)")
@@ -137,7 +138,7 @@ def _address(lines, family):
                 continue
             if scope and (address.version != 6 or not re.fullmatch(r"[\w.-]+", zone)):
                 continue
-            return (candidate, False) if address.version == family else (None, True)
+            return candidate, address.version != family
     return None, False
 
 
@@ -148,10 +149,12 @@ def parse_ping(stdout, family, *, incomplete=False):
         lines.pop()
     lines = [line.strip(" \t\r") for line in lines if line.strip(" \t\r")]
     sections = [i for i, line in enumerate(lines) if _FOOTER.fullmatch(line)]
-    address, conflict = _address(lines, family)
+    reported, wrong_family = _address(lines, family)
+    conflict = wrong_family
     conflict |= any("(DIFFERENT ADDRESS!)" in line or "(ENDEREÇO DIFERENTE!)" in line
                     for line in lines)
-    metrics = PingMetrics(address=address, address_conflict=conflict)
+    address = None if wrong_family else reported
+    metrics = PingMetrics(address=address, address_conflict=conflict, reported_address=reported)
     if not sections:
         return replace(metrics, availability=PARTIAL if incomplete and stdout.strip()
                        else UNRECOGNIZED if stdout.strip() else UNAVAILABLE)
@@ -190,4 +193,5 @@ def parse_ping(stdout, family, *, incomplete=False):
         availability = PARTIAL
     else:
         availability = packet_state
-    return PingMetrics(address, packets, rtt, packet_state, rtt_state, availability, conflict)
+    return replace(metrics, packets=packets, rtt=rtt, packet_state=packet_state,
+                   rtt_state=rtt_state, availability=availability)
