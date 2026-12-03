@@ -5,6 +5,7 @@
 # Licença: MIT
 """Migração da v0.2.8: biblioteca padrão e comandos nativos do Linux."""
 
+from contextlib import contextmanager
 import errno
 import io
 import ipaddress
@@ -21,8 +22,9 @@ from urllib.parse import unquote
 
 import diagnostics as diag
 import executor as ex
+import ping_metrics as pm
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 COMMAND_TIMEOUTS = {
     "clear": 3,
@@ -110,9 +112,17 @@ def _write_progress(stream, text):
         return False
 
 
-def _notice(text, *, error=False):
+def _try_progress(stream, text):
+    """Tenta apresentar texto sem propagar falhas do canal para o diagnóstico."""
+    try:
+        return _write_progress(stream, text)
+    except (OSError, ValueError):
+        return False
+
+
+def _notice(text, *, error=False, prefer_stderr=False):
     prefix, color = ("[X]", 31) if error else ("[!]", 33)
-    streams = (sys.stderr, sys.stdout) if error else (sys.stdout, sys.stderr)
+    streams = (sys.stderr, sys.stdout) if error or prefer_stderr else (sys.stdout, sys.stderr)
     for stream in streams:
         try:
             label = f"\033[{color}m{prefix}\033[0m" if stream is not None and stream.isatty() else prefix
@@ -122,24 +132,47 @@ def _notice(text, *, error=False):
             continue
 
 
-def run_command(args, capture=False, quiet_error=False):
-    """Aplica a política da CLI aos comandos de diagnóstico e coleta."""
+@contextmanager
+def _cancellation_scope(cancellation):
     global _active_cancellation
-    cancellation = ex.Cancellation()
+    previous = _active_cancellation
+    _active_cancellation = cancellation
+    try:
+        yield
+    finally:
+        _active_cancellation = previous
+
+
+def _ping_environment():
+    env = os.environ.copy()
+    override = env.pop("LC_ALL", "")
+    if override:
+        env["LANG"] = override
+        for key in env:
+            if key.startswith("LC_"):
+                env[key] = override
+    env.update(LC_MESSAGES="C", LC_NUMERIC="C")
+    env.pop("LANGUAGE", None)
+    return env
+
+
+def run_command(args, capture=False, quiet_error=False, *, cancellation=None):
+    """Aplica a política da CLI aos comandos de diagnóstico e coleta."""
+    standalone = cancellation is None
+    if standalone:
+        cancellation = ex.Cancellation()
     streams = {}
     if not capture:
         streams["stdout"] = sys.stdout
     if not quiet_error:
         streams["stderr"] = sys.stderr
 
-    _active_cancellation = cancellation
-    try:
+    with _cancellation_scope(cancellation):
         result = ex.execute(args, timeout=COMMAND_TIMEOUTS[args[0]],
                             cancellation=cancellation,
                             on_output=lambda name, text: _write_progress(streams[name], text),
-                            output_streams=streams)
-    finally:
-        _active_cancellation = None
+                            output_streams=streams,
+                            env=_ping_environment() if args[0] == "ping" else None)
 
     if result.cleanup is not None and not result.cleanup.complete:
         _notice(f"Não foi possível confirmar a limpeza do grupo de '{args[0]}'.")
@@ -150,7 +183,7 @@ def run_command(args, capture=False, quiet_error=False):
     problem = diag.execution_problem(result)
     if problem and result.state != ex.CANCELLED:
         _notice(f"Não foi possível executar ou concluir '{args[0]}'. {problem}", error=True)
-    if cancellation.reason is not None or result.state == ex.CANCELLED:
+    if standalone and (cancellation.reason is not None or result.state == ex.CANCELLED):
         raise KeyboardInterrupt
     return result
 
@@ -325,7 +358,7 @@ def extrair_host(entrada):
 def choose_protocol(host):
     for valid, choice, family in ((is_ipv4_literal, "1", 4), (is_ipv6_literal, "2", 6)):
         if valid(host):
-            print(f">>> Endereço IPv{family} detectado; usando IPv{family} automaticamente.")
+            _try_progress(sys.stdout, f">>> Endereço IPv{family} detectado; usando IPv{family} automaticamente.\n")
             return choice
     while True:
         print("Escolha o protocolo:\n1) IPv4\n2) IPv6\n3) Ambos (padrão)")
@@ -341,6 +374,84 @@ def _run_trace(ipver, host):
     if evidence.details["tool"] is None:
         err(evidence.details["error_message"])
     return evidence.status == diag.STATUS_OK
+
+
+_METRIC_LABELS = {
+    pm.PARTIAL: "Parciais.",
+    pm.UNAVAILABLE: "Indisponíveis.",
+    pm.UNRECOGNIZED: "Formato não reconhecido.",
+    pm.INVALID: "Valores inválidos ou inconsistentes.",
+}
+
+
+def _format_number(value):
+    return format(value, "f").replace(".", ",") if value is not None else "Indisponível"
+
+
+def _ping_summary_lines(metrics):
+    lines = []
+    reported = metrics.reported_address or metrics.address
+    if reported is not None:
+        lines.append(f"  Endereço informado pelo comando: {reported}")
+    if metrics.address_conflict:
+        lines.append("  Inconsistência de endereço. Origem das respostas indeterminada.")
+    if metrics.availability != pm.KNOWN:
+        lines.append(f"  Métricas: {_METRIC_LABELS[metrics.availability]}")
+    if metrics.packets is not None:
+        packets = metrics.packets
+        lines.extend((f"  Transmitidos: {packets.transmitted}", f"  Recebidos: {packets.received}"))
+        lines.append("  Perda: Indisponível" if packets.loss_percent is None
+                     else f"  Perda: {_format_number(packets.loss_percent)}%")
+        if packets.duplicates is not None:
+            lines.append(f"  Duplicados: {packets.duplicates}")
+        if packets.errors is not None:
+            lines.append(f"  Erros reportados: {packets.errors}")
+    else:
+        lines.extend(("  Transmitidos: Indisponível", "  Recebidos: Indisponível", "  Perda: Indisponível"))
+    if metrics.rtt is None:
+        lines.append("  RTT: Indisponível")
+    else:
+        rtt = metrics.rtt
+        for label, value in (("mínimo", rtt.minimum), ("médio", rtt.average), ("máximo", rtt.maximum)):
+            lines.append(f"  RTT {label}: {_format_number(value)} {rtt.unit}")
+        if rtt.mdev is not None:
+            lines.append(f"  mdev (desvio padrão populacional): {_format_number(rtt.mdev)} {rtt.unit}")
+    return lines
+
+
+def _show_battery(result, trace):
+    title = "TRACEROUTE" if trace else "PING"
+    labels = diag.TRACE_CONDITIONS if trace else diag.PING_CONDITIONS
+    lines = [f"\n===== RESUMO {title} =====", f"Destino: {result.details['host']}"]
+    by_family = {item.details["family"]: item for item in result.evidence}
+    for family in result.details["families_requested"]:
+        lines.append(f"\nIPv{family}")
+        item = by_family.get(family)
+        if item is None:
+            lines.append("  Resultado: Teste não executado.")
+            continue
+        if not trace:
+            lines.extend(_ping_summary_lines(item.details["metrics"]))
+        elif item.details["tool"] is not None:
+            lines.append(f"  Ferramenta: {item.details['tool']}")
+        lines.append(f"  Resultado: {labels[item.condition]}")
+        if item.details.get("error_message"):
+            lines.append(f"  Detalhe: {item.details['error_message']}")
+    if trace:
+        lines.append("\nChegada ao destino: Não determinada.")
+    summary = result.summary
+    color = {diag.STATUS_OK: 32, diag.STATUS_WARNING: 33, diag.STATUS_ERROR: 31}.get(result.status)
+    if trace and result.status == diag.STATUS_OK:
+        color = None
+    try:
+        if color and sys.stdout is not None and sys.stdout.isatty():
+            summary = f"\033[{color}m{summary}\033[0m"
+        lines.extend((f"Resultado geral: {summary}", ""))
+        if _write_progress(sys.stdout, "\n".join(lines)):
+            return
+    except (OSError, ValueError):
+        pass
+    _notice("Não foi possível exibir o resumo completo do diagnóstico.", prefer_stderr=True)
 
 
 def _network_test(trace=False):
@@ -359,36 +470,26 @@ def _network_test(trace=False):
         err(input_error)
         return
     families = {"1": (4,), "2": (6,), "3": (4, 6)}[choose_protocol(host)]
-    trace_evidence = []
-    ping_evidence = []
-    for family in families:
+    cancellation = ex.Cancellation()
+
+    def runner(args):
+        family = args[1][1:]
         if trace:
-            print(f">>> Rastreando rota IPv{family} até {host}...", flush=True)
-            evidence = diag.trace_check(host, family, run_command, has_cmd)
-            trace_evidence.append(evidence)
-            if evidence.details["tool"] is None:
-                err(evidence.details["error_message"])
-            result = evidence.status == diag.STATUS_OK
+            text = f">>> Rastreando rota IPv{family} até {host}..."
         else:
-            print(f">>> Testando conectividade IPv{family} com {host}...", flush=True)
-            evidence = diag.ping_check(host, family, run_command)
-            ping_evidence.append(evidence)
-            result = evidence.status == diag.STATUS_OK
-        if not result:
-            action = "ao executar traceroute" if trace else "no ping"
-            warn(f"Falha {action} IPv{family} para {host}")
-    if trace:
-        trace_result = diag.summarize_trace(host, trace_evidence)
-        if trace_result.status == diag.STATUS_OK:
-            ok(trace_result.summary)
+            text = f">>> Testando conectividade IPv{family} com {host}..."
+        # O handler cooperativo registra o sinal sem interromper escritas bloqueantes.
+        _try_progress(sys.stdout, text + "\n")
+        return run_command(args, cancellation=cancellation)
+
+    with _cancellation_scope(cancellation):
+        if trace:
+            result = diag.run_trace(host, families, runner, has_cmd, cancellation=cancellation)
         else:
-            warn(trace_result.summary)
-    else:
-        ping_result = diag.summarize_ping(host, ping_evidence)
-        if ping_result.status == diag.STATUS_OK:
-            ok(ping_result.summary)
-        else:
-            warn(ping_result.summary)
+            result = diag.run_ping(host, families, runner, cancellation=cancellation)
+        _show_battery(result, trace)
+        if cancellation.reason is not None or result.outcome == diag.CANCELLED:
+            raise KeyboardInterrupt
 
 
 def teste_ping():
@@ -449,7 +550,7 @@ def info_rede():
     if not ensure_cmd("ip", "exibir informações de rede"):
         warn("Sem o comando 'ip' não é possível listar endereços e rotas.")
         return
-    print(">>> Endereços e Gateways")
+    print(">>> Endereços e gateways configurados")
     for family in (4, 6):
         print(f"Endereços IPv{family}:")
         result = run_command(["ip", "-o", f"-{family}", "addr", "show"], capture=True)
@@ -468,7 +569,7 @@ def info_rede():
                 gateway = fields[fields.index("via") + 1]
                 break
         print(f"Gateway IPv{family}: {gateway}")
-    print("\nDNS:", flush=True)
+    print("\nDNS configurado:", flush=True)
     if has_cmd("resolvectl"):
         if not _command_ok(run_command(["resolvectl", "dns"])):
             warn("'resolvectl dns' falhou")

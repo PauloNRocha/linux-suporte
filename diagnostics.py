@@ -1,13 +1,49 @@
 """Núcleo reutilizável de diagnósticos, independente da interface."""
 
 from dataclasses import dataclass, field
+from typing import Optional
+
 import executor as ex
+from ping_metrics import INVALID, parse_ping
 
 STATUS_OK = "ok"
 STATUS_WARNING = "warning"
 STATUS_FAIL = "fail"
 STATUS_ERROR = "error"
 STATUS_SKIPPED = "skipped"
+
+REPLIED = "replied"
+REPLIED_WITH_LOSS = "replied_with_loss"
+NO_RESPONSE = "no_response"
+INCONCLUSIVE = "inconclusive"
+TIMEOUT = "timeout"
+CANCELLED = "cancelled"
+START_ERROR = "start_error"
+EXECUTION_ERROR = "execution_error"
+NOT_RUN = "not_run"
+SUCCESS = "success"
+PARTIAL_SUCCESS = "partial_success"
+COMPLETED = "completed"
+PARTIAL_COMPLETION = "partial_completion"
+
+PING_CONDITIONS = {
+    REPLIED: "Destino respondeu.",
+    REPLIED_WITH_LOSS: "Destino respondeu com perda nesta amostra.",
+    NO_RESPONSE: "Nenhuma resposta ao Ping recebida durante o teste.",
+    INCONCLUSIVE: "Resultado inconclusivo.",
+    TIMEOUT: "Tempo limite atingido. Resposta inconclusiva.",
+    CANCELLED: "Execução cancelada.",
+    START_ERROR: "Falha ao iniciar o Ping.",
+    EXECUTION_ERROR: "Erro de execução do Ping.",
+}
+
+TRACE_CONDITIONS = {
+    COMPLETED: "Execução concluída.",
+    TIMEOUT: "Tempo limite atingido.",
+    CANCELLED: "Execução cancelada.",
+    START_ERROR: "Falha ao iniciar o rastreamento.",
+    EXECUTION_ERROR: "Erro de execução do rastreamento.",
+}
 
 
 @dataclass
@@ -17,16 +53,18 @@ class DiagnosticEvidence:
     name: str
     status: str
     details: dict = field(default_factory=dict)
+    condition: Optional[str] = None
 
 
 @dataclass
 class DiagnosticResult:
-    """Resultado estruturado consumível por CLI, relatórios e futuras interfaces."""
+    """Resultado estruturado consumível por CLI e interfaces futuras."""
 
     status: str
     summary: str
     evidence: tuple = ()
     details: dict = field(default_factory=dict)
+    outcome: Optional[str] = None
 
 
 def execution_problem(result):
@@ -44,164 +82,174 @@ def execution_problem(result):
     return "Não foi possível concluir a supervisão do processo ou de suas saídas."
 
 
-def _record_execution(details, result):
+def _record_execution(details, result, tool):
+    details.update(returncode=result.returncode, executed=result.returncode is not None)
     if isinstance(result, ex.ExecutionResult):
-        details["execution"] = result
-    return execution_problem(result)
+        details.update(execution=result, execution_state=result.state, duration=result.duration,
+                       cancellation_reason=result.cancellation_reason,
+                       executed=details["executed"] or result.cleanup is not None)
+    else:
+        code = result.returncode
+        details.update(stdout=getattr(result, "stdout", None), stderr=getattr(result, "stderr", None),
+                       execution_state=NOT_RUN if code is None else ex.SIGNALED if code < 0 else ex.COMPLETED,
+                       duration=None, cancellation_reason=None)
+    problem = execution_problem(result)
+    if problem or result.returncode not in (0, 1) or (tool != "ping" and result.returncode != 0):
+        stderr = getattr(result, "stderr", None)
+        details["error_message"] = problem or (stderr or "").strip() or (
+            f"{tool} encerrou com código {result.returncode} sem mensagem adicional."
+        )
 
 
-def _until_cancelled(evidence):
-    for item in evidence:
-        yield item
-        if item.status == STATUS_SKIPPED:
-            return
+def _execution_condition(details):
+    return {
+        ex.CANCELLED: CANCELLED,
+        ex.TIMEOUT: TIMEOUT,
+        ex.START_ERROR: START_ERROR,
+        ex.ERROR: EXECUTION_ERROR,
+        ex.SIGNALED: EXECUTION_ERROR,
+        NOT_RUN: EXECUTION_ERROR,
+    }.get(details["execution_state"])
 
 
 def ping_check(host, family, runner):
-    """Executa Ping para host já validado e family 4 ou 6.
-
-    runner(args) recebe uma lista e devolve ExecutionResult. Adaptadores
-    anteriores podem devolver CompletedProcess, sem metadados de supervisão.
-    """
+    """Interpreta o resultado de `ping -c 4` em um host já validado."""
     args = ["ping", f"-{family}", "-c", "4", host]
-    completed = runner(args)
-    details = {
-        "host": host, "family": family, "command": tuple(args),
-        "returncode": completed.returncode,
-    }
-    problem = _record_execution(details, completed)
-    if problem:
-        status = STATUS_SKIPPED if completed.state == ex.CANCELLED else STATUS_ERROR
-    elif completed.returncode == 0:
-        status = STATUS_OK
-    elif completed.returncode == 1:
-        status = STATUS_FAIL
-    else:
-        status = STATUS_ERROR
+    result = runner(args)
+    details = {"host": host, "family": family, "command": tuple(args)}
+    _record_execution(details, result, "ping")
+    incomplete = bool(getattr(result, "output_partial", False)
+                      or getattr(result, "stdout_truncated", False)
+                      or details["execution_state"] in (ex.TIMEOUT, ex.CANCELLED, ex.SIGNALED, ex.ERROR))
+    stdout = getattr(result, "stdout", None)
+    metrics = parse_ping(stdout if isinstance(stdout, str) else "", family, incomplete=incomplete)
+    details["metrics"] = metrics
 
-    if problem:
-        details["error_message"] = problem
-    elif status == STATUS_ERROR:
-        error_message = (getattr(completed, "stderr", None) or "").strip()
-        details["error_message"] = error_message or (
-            f"ping encerrou com código {completed.returncode} sem mensagem adicional."
-        )
+    condition = _execution_condition(details)
+    if condition is None:
+        packets = metrics.packets
+        if result.returncode not in (0, 1):
+            condition = EXECUTION_ERROR
+        elif (incomplete or metrics.availability == INVALID or metrics.address_conflict
+              or not packets or not packets.transmitted):
+            condition = INCONCLUSIVE
+        elif result.returncode == 0 and packets.received:
+            condition = REPLIED if packets.received == packets.transmitted else REPLIED_WITH_LOSS
+        elif result.returncode == 1 and not packets.received:
+            condition = NO_RESPONSE
+        else:
+            condition = INCONCLUSIVE
 
-    return DiagnosticEvidence(
-        name=f"ping_ipv{family}",
-        status=status,
-        details=details,
-    )
-
-
-def summarize_ping(host, evidence):
-    """Consolida evidências de ping_check; coleção vazia significa skipped."""
-    evidence = tuple(evidence)
-    success = any(item.status == STATUS_OK for item in evidence)
-    execution_error = any(item.status == STATUS_ERROR for item in evidence)
-    if not evidence:
-        status = STATUS_SKIPPED
-        summary = "Nenhum teste de ping foi executado."
-    elif success:
-        status = STATUS_OK
-        summary = "Teste de ping concluído com sucesso."
-    elif execution_error:
-        status = STATUS_ERROR
-        summary = "Não foi possível concluir o teste de ping devido a erro de execução."
-    elif any(item.status == STATUS_SKIPPED for item in evidence):
-        status = STATUS_SKIPPED
-        summary = "Teste de ping cancelado."
-    else:
-        status = STATUS_FAIL
-        summary = "Nenhum ping obteve resposta. Verifique o host ou a conectividade."
-    return DiagnosticResult(
-        status=status,
-        summary=summary,
-        evidence=evidence,
-        details={
-            "host": host,
-            "families": tuple(item.details.get("family") for item in evidence),
-        },
-    )
-
-
-def run_ping(host, families, runner):
-    """Executa Ping com o contrato de ping_check, sem interface.
-
-    families é um iterável de famílias 4/6; vazio retorna skipped sem executar
-    runner. Validação de host e seleção de famílias pertencem ao chamador.
-    """
-    return summarize_ping(host, _until_cancelled(ping_check(host, family, runner) for family in families))
+    status = {REPLIED: STATUS_OK, REPLIED_WITH_LOSS: STATUS_OK, NO_RESPONSE: STATUS_FAIL,
+              INCONCLUSIVE: STATUS_WARNING, CANCELLED: STATUS_SKIPPED}.get(condition, STATUS_ERROR)
+    return DiagnosticEvidence(f"ping_ipv{family}", status, details, condition)
 
 
 def trace_check(host, family, runner, command_exists):
-    """Executa Traceroute/tracepath sem inferir chegada ao destino.
-
-    host, family e runner seguem o contrato de ping_check. command_exists(name) informa
-    disponibilidade: traceroute tem prioridade; tracepath é usado só na ausência
-    dele, nunca como repetição de uma execução que falhou. Não instala pacotes.
-    """
+    """Registra execução do rastreador disponível, com fallback por ausência."""
     tool = next((name for name in ("traceroute", "tracepath") if command_exists(name)), None)
     details = {
-        "host": host,
-        "family": family,
-        "tool": tool,
-        "command": (),
-        "returncode": None,
-        # Sem analisar os saltos, retorno zero não comprova destino alcançado.
-        "destination_reached": None,
+        "host": host, "family": family, "tool": tool, "command": (),
+        "returncode": None, "destination_reached": None, "duration": None,
+        "executed": False, "execution_state": NOT_RUN, "cancellation_reason": None,
     }
     if tool is None:
-        status = STATUS_ERROR
+        condition = EXECUTION_ERROR
         details["error_message"] = "Nem 'traceroute' nem 'tracepath' estão instalados."
     else:
         args = [tool, f"-{family}", host]
-        completed = runner(args)
         details["command"] = tuple(args)
-        details["returncode"] = completed.returncode
-        problem = _record_execution(details, completed)
-        if problem:
-            status = STATUS_SKIPPED if completed.state == ex.CANCELLED else STATUS_ERROR
-            details["error_message"] = problem
-        elif completed.returncode == 0:
-            status = STATUS_OK
-        else:
-            status = STATUS_ERROR
-            error_message = (getattr(completed, "stderr", None) or "").strip()
-            details["error_message"] = error_message or (
-                f"{tool} encerrou com código {completed.returncode} sem mensagem adicional."
-            )
-    return DiagnosticEvidence(f"traceroute_ipv{family}", status, details)
+        result = runner(args)
+        _record_execution(details, result, tool)
+        condition = _execution_condition(details) or (COMPLETED if result.returncode == 0 else EXECUTION_ERROR)
+
+    status = {COMPLETED: STATUS_OK, CANCELLED: STATUS_SKIPPED}.get(condition, STATUS_ERROR)
+    return DiagnosticEvidence(f"traceroute_ipv{family}", status, details, condition)
 
 
-def summarize_trace(host, evidence):
-    """Consolida execução por família; ok não significa rota ou destino saudável."""
+def _interruption(item):
+    return item.details.get("cancellation_reason") or (
+        CANCELLED if item.condition == CANCELLED or item.status == STATUS_SKIPPED else None
+    )
+
+
+def _battery_details(host, evidence, requested, interruption):
+    families = tuple(item.details["family"] for item in evidence)
+    executed = tuple(item.details["family"] for item in evidence if item.details.get("executed", True))
+    requested = families if requested is None else tuple(requested)
+    missing = tuple(family for family in requested if family not in executed)
+    interruption = interruption or next((reason for item in evidence if (reason := _interruption(item))), None)
+    return {
+        "host": host, "families": families, "families_requested": requested,
+        "families_executed": executed, "families_not_executed": missing,
+        "interruption_reason": interruption,
+        "complete": bool(requested) and not missing and interruption is None,
+    }
+
+
+def summarize_ping(host, evidence, *, requested=None, interruption=None):
     evidence = tuple(evidence)
-    if not evidence:
-        status = STATUS_SKIPPED
-        summary = "Nenhum traceroute foi executado."
-    elif any(item.status == STATUS_OK for item in evidence):
-        status = STATUS_OK
-        summary = "Execução do traceroute concluída."
-    elif all(item.status == STATUS_SKIPPED for item in evidence):
-        status = STATUS_SKIPPED
-        summary = "Traceroute cancelado."
+    details = _battery_details(host, evidence, requested, interruption)
+    count = len(details["families_requested"])
+    positives = sum(item.status == STATUS_OK for item in evidence)
+    negatives = sum(item.status == STATUS_FAIL for item in evidence)
+    if not count:
+        outcome, status, summary = NOT_RUN, STATUS_SKIPPED, "Nenhum teste de ping foi executado."
+    elif details["interruption_reason"]:
+        outcome, status, summary = CANCELLED, STATUS_SKIPPED, "Ping cancelado."
+    elif positives == count and details["complete"]:
+        outcome, status, summary = SUCCESS, STATUS_OK, "Sucesso integral."
+    elif positives:
+        outcome, status, summary = PARTIAL_SUCCESS, STATUS_WARNING, "Sucesso parcial."
+    elif negatives == count and details["complete"]:
+        outcome, status, summary = NO_RESPONSE, STATUS_FAIL, "Nenhuma resposta nas famílias testadas."
     else:
-        status = STATUS_ERROR
-        summary = "Não foi possível concluir o traceroute devido a erro de execução."
-    return DiagnosticResult(
-        status=status,
-        summary=summary,
-        evidence=evidence,
-        details={
-            "host": host,
-            "families": tuple(item.details.get("family") for item in evidence),
-        },
-    )
+        status = STATUS_ERROR if any(item.status == STATUS_ERROR for item in evidence) else STATUS_WARNING
+        outcome, summary = INCONCLUSIVE, "Resultado inconclusivo."
+    return DiagnosticResult(status, summary, evidence, details, outcome)
 
 
-def run_trace(host, families, runner, command_exists):
-    """Executa as famílias solicitadas; vazio retorna skipped sem consultar ferramentas."""
-    return summarize_trace(
-        host, _until_cancelled(trace_check(host, family, runner, command_exists) for family in families),
-    )
+def summarize_trace(host, evidence, *, requested=None, interruption=None):
+    evidence = tuple(evidence)
+    details = _battery_details(host, evidence, requested, interruption)
+    count = len(details["families_requested"])
+    completed = sum(item.status == STATUS_OK for item in evidence)
+    if not count:
+        outcome, status, summary = NOT_RUN, STATUS_SKIPPED, "Nenhum traceroute foi executado."
+    elif details["interruption_reason"]:
+        outcome, status, summary = CANCELLED, STATUS_SKIPPED, "Traceroute cancelado."
+    elif completed == count and details["complete"]:
+        outcome, status, summary = COMPLETED, STATUS_OK, "Execução concluída."
+    elif completed:
+        outcome, status, summary = PARTIAL_COMPLETION, STATUS_WARNING, "Execução parcialmente concluída."
+    elif len(evidence) == count and all(item.condition == TIMEOUT for item in evidence):
+        outcome, status, summary = TIMEOUT, STATUS_ERROR, "Tempo limite atingido."
+    else:
+        outcome, status, summary = EXECUTION_ERROR, STATUS_ERROR, "Erro de execução do Traceroute."
+    return DiagnosticResult(status, summary, evidence, details, outcome)
+
+
+def _run_battery(host, families, check, summarize, cancellation):
+    requested = tuple(families)
+    evidence = []
+    for family in requested:
+        if cancellation is not None and cancellation.reason is not None:
+            break
+        item = check(family)
+        evidence.append(item)
+        if _interruption(item):
+            break
+    return summarize(host, evidence, requested=requested,
+                     interruption=cancellation.reason if cancellation is not None else None)
+
+
+def run_ping(host, families, runner, *, cancellation=None):
+    """Executa as famílias em ordem e preserva a evidência já coletada ao cancelar."""
+    return _run_battery(host, families, lambda family: ping_check(host, family, runner),
+                        summarize_ping, cancellation)
+
+
+def run_trace(host, families, runner, command_exists, *, cancellation=None):
+    """Executa as famílias em ordem, mantendo chegada ao destino indeterminada."""
+    return _run_battery(host, families, lambda family: trace_check(host, family, runner, command_exists),
+                        summarize_trace, cancellation)

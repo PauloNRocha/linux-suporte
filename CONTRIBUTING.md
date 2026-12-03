@@ -38,7 +38,7 @@ Use nomes curtos e descritivos, por exemplo:
 Na raiz do repositório:
 
 ```bash
-python3 -m py_compile executor.py diagnostics.py suporte.py tests/test_executor.py tests/test_executor_faults.py tests/test_diagnostics.py tests/test_suporte.py
+python3 -m py_compile executor.py diagnostics.py ping_metrics.py suporte.py tests/*.py
 python3 -m unittest discover -s tests -v
 bash -n suporte.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&

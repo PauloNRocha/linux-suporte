@@ -2,6 +2,18 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.5.0 - 2026-12-03
+
+- Evidências de Ping com contagens, perda e RTT em tipos numéricos e indicação explícita para valores parciais, indisponíveis e inválidos.
+- Consolidação por família distingue sucesso integral, sucesso parcial, ausência de resposta, resultado inconclusivo e cancelamento. O resumo textual preserva a saída técnica progressiva.
+- Traceroute e tracepath exibem estados por família e conclusão da execução. A chegada ao destino permanece indeterminada.
+- A localidade de mensagens e números do subprocesso Ping é estabilizada, preservando a categoria de caracteres e o ambiente dos demais comandos.
+- Os anúncios por família usam escrita não bloqueante em pipes, terminais e sockets. Resumos incompletos geram aviso de apresentação quando há canal disponível, inclusive durante o cancelamento.
+- O resumo do Ping diferencia mensagens ICMP de erro de respostas ao Ping e explicita divergências de endereço.
+- Uma execução normal de Ping com métricas inválidas fica inconclusiva, com preservação dos campos válidos e da saída original.
+- A nova evidência estruturada e o resumo visível ao usuário justificam o incremento MINOR.
+- CI com 132 testes em cada versão da matriz Python 3.9, 3.11 e 3.14, 36 verificações Bash e ShellCheck. A validação funcional comparou o resumo do Ping com a saída original em loopback IPv4 e IPv6. [Testes e escopo da validação](docs/TESTES.md#evidências-e-resumos-da-v050).
+
 ## v0.4.0 - 2026-12-02
 
 - Novo executor reutilizável para comandos de diagnóstico em Linux, com estados separados para conclusão, prazo excedido, cancelamento, falha de inicialização, sinal e erro de supervisão.

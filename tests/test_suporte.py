@@ -8,9 +8,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import suporte as s
+from test_diagnostics import invalid_rtt_data, ping_data
 
 ROOT = Path(__file__).resolve().parents[1]
 VALID4 = ("8.8.8.8", "127.0.0.1", "192.168.1.1", "10.0.0.1", "0.0.0.0", "255.255.255.255")
@@ -75,7 +76,7 @@ class QuietTest(unittest.TestCase):
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.4.0")
+        self.assertEqual(s.VERSION, "0.5.0")
 
     def test_host(self):
         for value, expected in HOSTS.items():
@@ -217,18 +218,118 @@ class DependencyTests(QuietTest):
 
 
 class DiagnosticTests(QuietTest):
+    def test_inconsistent_ping_metrics_make_cli_summary_inconclusive(self):
+        for code, received in ((0, 4), (1, 0)):
+            with self.subTest(code=code):
+                self.out.seek(0)
+                self.out.truncate()
+                text = invalid_rtt_data(code)
+
+                def managed(args, **options):
+                    options["on_output"]("stdout", text)
+                    return execution(args, code, stdout=text)
+
+                self.managed.side_effect = managed
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.test", "1"]):
+                    s.teste_ping()
+                output = self.out.getvalue()
+                self.assertIn(text, output)
+                self.assertIn(f"Recebidos: {received}", output)
+                self.assertIn("Métricas: Valores inválidos ou inconsistentes.", output)
+                self.assertIn("Resultado geral: Resultado inconclusivo.", output)
+                self.assertNotIn("Sucesso integral.", output)
+                self.assertNotIn("Nenhuma resposta", output)
+
+    def test_icmp_error_without_echo_reply_preserves_original_error_and_no_response(self):
+        error = "From 192.0.2.1 icmp_seq=1 Destination Host Unreachable"
+        text = error + "\n" + ping_data(1).replace("0 received,", "0 received, +4 errors,")
+
+        def managed(args, **options):
+            options["on_output"]("stdout", text)
+            return execution(args, 1, stdout=text)
+
+        self.managed.side_effect = managed
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["lab.test", "1"]):
+            s.teste_ping()
+        output = self.out.getvalue()
+        self.assertIn(error, output)
+        self.assertIn("Erros reportados: 4", output)
+        self.assertIn("Nenhuma resposta ao Ping recebida durante o teste.", output)
+        self.assertNotIn("Destino respondeu", output)
+
+    def test_conflict_summary_distinguishes_reported_address_and_reply_source(self):
+        cases = (
+            ("192.0.2.40", "64 bytes from 192.0.2.41: icmp_seq=1 (DIFFERENT ADDRESS!)\n"),
+            ("2001:db8::40", ""),
+        )
+        for address, warning in cases:
+            with self.subTest(address=address):
+                self.out.seek(0)
+                self.out.truncate()
+                text = f"PING lab.test ({address}) 56 data bytes\n" + warning + ping_data(0)
+
+                def managed(args, **options):
+                    options["on_output"]("stdout", text)
+                    return execution(args, 0, stdout=text)
+
+                self.managed.side_effect = managed
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["lab.test", "1"]):
+                    s.teste_ping()
+                output = self.out.getvalue()
+                self.assertIn(text, output)
+                self.assertIn(f"Endereço informado pelo comando: {address}", output)
+                self.assertIn("Inconsistência de endereço. Origem das respostas indeterminada.", output)
+                self.assertIn("Resultado geral: Resultado inconclusivo.", output)
+                self.assertNotIn("Destino respondeu", output)
+
+    def test_progressive_ping_and_partial_summary_show_zero_and_unavailable(self):
+        def managed(args, **options):
+            code = 1 if args[1] == "-6" else 0
+            text = ping_data(code)
+            options["on_output"]("stdout", text)
+            return execution(args, code, stdout=text)
+
+        self.managed.side_effect = managed
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", ""]):
+            s.teste_ping()
+        output = self.out.getvalue()
+        summary = output.index("===== RESUMO PING =====")
+        self.assertLess(output.index("4 packets transmitted"), summary)
+        self.assertIn("IPv4\n", output[summary:])
+        self.assertIn("Perda: 0%", output[summary:])
+        self.assertIn("IPv6\n", output[summary:])
+        self.assertIn("Recebidos: 0", output[summary:])
+        self.assertIn("RTT: Indisponível", output[summary:])
+        self.assertIn("Resultado geral: Sucesso parcial.", output[summary:])
+
+    def test_cancelled_battery_prints_previous_success_then_exits_130(self):
+        def managed(args, **options):
+            if args[1] == "-4":
+                return execution(args, stdout=ping_data(0))
+            options["cancellation"].cancel("SIGTERM")
+            return execution(args, -15, state=s.ex.CANCELLED, cancellation_reason="SIGTERM")
+
+        self.managed.side_effect = managed
+        with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["1", "example.com", ""]):
+            self.assertEqual(s.cli(), 130)
+        self.assertEqual(self.managed.call_count, 2)
+        output = self.out.getvalue()
+        self.assertIn("Destino respondeu.", output)
+        self.assertIn("Execução cancelada.", output)
+        self.assertIn("Resultado geral: Ping cancelado.", output)
+
     def test_ping_calls(self):
         for host, answers, families in (("8.8.8.8", [], (4,)), ("::", [], (6,)), ("fe80::1%eth0", [], (6,)), ("https://[::1]:443/x", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
             with self.subTest(host=host, families=families), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run:
                 s.teste_ping()
-                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)]) for f in families])
+                self.assertEqual(run.call_args_list, [call(["ping", f"-{f}", "-c", "4", s.extrair_host(host)], cancellation=ANY) for f in families])
 
     def test_trace_calls_and_precedence(self):
         for tool in ("traceroute", "tracepath"):
             for host, answers, families in (("8.8.8.8", [], (4,)), ("::1", [], (6,)), ("example.com", [""], (4, 6)), ("example.com", ["1"], (4,)), ("example.com", ["2"], (6,))):
                 with patch.object(s, "has_cmd", side_effect=lambda c: c == tool or (tool == "traceroute" and c == "tracepath")), patch.object(s, "ask", side_effect=[host] + answers), patch.object(s, "run_command", return_value=completed()) as run, patch.object(s, "ensure_cmd") as ensure:
                     s.teste_traceroute()
-                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host]) for f in families])
+                    self.assertEqual(run.call_args_list, [call([tool, f"-{f}", host], cancellation=ANY) for f in families])
                     ensure.assert_not_called()
 
     def test_trace_absence_and_install(self):
@@ -239,7 +340,7 @@ class DiagnosticTests(QuietTest):
             self.assertFalse(s._run_trace("-4", "example.com"))
         with patch.object(s, "has_cmd", side_effect=[False, False, True]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", return_value="::1"), patch.object(s, "run_command", return_value=completed()) as run:
             s.teste_traceroute()
-            run.assert_called_once_with(["traceroute", "-6", "::1"])
+            run.assert_called_once_with(["traceroute", "-6", "::1"], cancellation=ANY)
 
     def test_trace_cli_preserves_partial_result_and_original_error(self):
         message = "traceroute: não há endereço para a família solicitada\n"
@@ -257,8 +358,8 @@ class DiagnosticTests(QuietTest):
         self.assertEqual([item.status for item in evidence], [s.diag.STATUS_OK, s.diag.STATUS_ERROR])
         self.assertEqual(evidence[1].details["error_message"], message.strip())
         self.assertIn(message, self.err.getvalue())
-        self.assertIn("[OK] Execução do traceroute concluída.", self.out.getvalue())
-        self.assertIn("Falha ao executar traceroute IPv6", self.out.getvalue())
+        self.assertIn("Resultado geral: Execução parcialmente concluída.", self.out.getvalue())
+        self.assertIn("Erro de execução do rastreamento.", self.out.getvalue())
         for invocation in self.managed.call_args_list:
             self.assertEqual(invocation.kwargs["timeout"], 180)
             self.assertIsInstance(invocation.kwargs["cancellation"], s.ex.Cancellation)
@@ -268,8 +369,8 @@ class DiagnosticTests(QuietTest):
             s.teste_traceroute()
 
         run.assert_not_called()
-        self.assertIn("Nem 'traceroute' nem 'tracepath'", self.err.getvalue())
-        self.assertIn("erro de execução", self.out.getvalue())
+        self.assertIn("Nem 'traceroute' nem 'tracepath'", self.out.getvalue())
+        self.assertIn("Erro de execução do Traceroute.", self.out.getvalue())
         self.assertNotIn("[OK]", self.out.getvalue())
 
     def test_ping_absent(self):
@@ -314,11 +415,14 @@ class DiagnosticTests(QuietTest):
             for codes in ((1, 1), (1, 0), (0, 1)):
                 self.out.seek(0)
                 self.out.truncate()
-                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", ""]), patch.object(s, "run_command", side_effect=[completed(code=c) for c in codes]) as run:
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.com", ""]), patch.object(s, "run_command", side_effect=[completed(code=c, stdout=ping_data(c)) for c in codes]) as run:
                     fn()
                     self.assertEqual(run.call_count, 2)
-                    self.assertEqual("[OK]" in self.out.getvalue(), 0 in codes)
-                    self.assertIn("Falha", self.out.getvalue())
+                    if fn == s.teste_ping:
+                        expected = "Sucesso parcial." if 0 in codes else "Nenhuma resposta nas famílias testadas."
+                    else:
+                        expected = "Execução parcialmente concluída." if 0 in codes else "Erro de execução do Traceroute."
+                    self.assertIn(f"Resultado geral: {expected}", self.out.getvalue())
 
 
 class InformationTests(QuietTest):
@@ -417,6 +521,29 @@ class InformationTests(QuietTest):
 
 
 class RuntimeTests(QuietTest):
+    def test_ping_locale_is_local_to_child_and_preserves_idn_argument(self):
+        self.managed.side_effect = None
+        with patch.dict(s.os.environ, {"LANG": "pt_BR.UTF-8", "LC_ALL": "pt_PT.UTF-8",
+                                        "LC_CTYPE": "C", "LC_TIME": "C", "LANGUAGE": "pt_BR"}, clear=True):
+            original = s.os.environ.copy()
+            ping = ["ping", "-4", "-c", "4", "ação.example"]
+            self.managed.return_value = execution(ping, stdout=ping_data(0))
+            s.run_command(ping)
+            call_ping = self.managed.call_args
+            self.assertEqual(call_ping.args[0][-1], "ação.example")
+            env = call_ping.kwargs["env"]
+            self.assertNotIn("LC_ALL", env)
+            self.assertNotIn("LANGUAGE", env)
+            for key in ("LANG", "LC_CTYPE", "LC_TIME"):
+                self.assertEqual(env[key], "pt_PT.UTF-8")
+            self.assertEqual(env["LC_MESSAGES"], "C")
+            self.assertEqual(env["LC_NUMERIC"], "C")
+            trace = ["traceroute", "-4", "127.0.0.1"]
+            self.managed.return_value = execution(trace)
+            s.run_command(trace)
+            self.assertIsNone(self.managed.call_args.kwargs["env"])
+            self.assertEqual(s.os.environ.copy(), original)
+
     def test_run_command_argument_boundaries(self):
         args = ["ping", "-4", "-c", "4", "example;literal"]
         self.managed.side_effect = None
@@ -440,7 +567,8 @@ class RuntimeTests(QuietTest):
         for code, status in ((0, s.diag.STATUS_OK), (1, s.diag.STATUS_FAIL),
                              (2, s.diag.STATUS_ERROR), (127, s.diag.STATUS_ERROR)):
             with self.subTest(code=code):
-                result = execution(args, code, stderr="mensagem do processo")
+                result = execution(args, code, stdout=ping_data(code) if code in (0, 1) else "",
+                                   stderr="mensagem do processo")
                 self.managed.side_effect = None
                 self.managed.return_value = result
                 evidence = s.diag.ping_check("example.com", 4, s.run_command)
@@ -470,7 +598,7 @@ class RuntimeTests(QuietTest):
         )
         with patch.object(s, "has_cmd", return_value=True), patch.object(s, "ask", side_effect=["2", "::1", "", "q"]):
             self.assertEqual(s.main(), 0)
-        self.assertIn("erro de execução", self.out.getvalue())
+        self.assertIn("Erro de execução do Traceroute.", self.out.getvalue())
         self.assertIn("execução negada", self.err.getvalue())
         self.assertIn("Saindo...", self.out.getvalue())
         self.assertNotIn("[OK]", self.out.getvalue())
@@ -485,11 +613,11 @@ class RuntimeTests(QuietTest):
                 action.assert_called_once()
 
     def test_menu_recovers_invalid_option_input_and_command_failure(self):
-        with patch.object(s, "ask", side_effect=["bad", "", "1", "", "", "1", "::1", "", "q"]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "run_command", return_value=completed(code=1)):
+        with patch.object(s, "ask", side_effect=["bad", "", "1", "", "", "1", "::1", "", "q"]), patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "run_command", return_value=completed(code=1, stdout=ping_data(1))):
             self.assertEqual(s.main(), 0)
             self.assertIn("Opção inválida", self.err.getvalue())
             self.assertIn("Entrada inválida", self.err.getvalue())
-            self.assertIn("Nenhum ping", self.out.getvalue())
+            self.assertIn("Nenhuma resposta nas famílias testadas.", self.out.getvalue())
 
     def test_ask_stdin_without_tty_and_eof(self):
         with patch.object(s.sys, "stdin", io.StringIO("q\n")), patch("builtins.open", side_effect=OSError("sem tty")):
@@ -612,11 +740,11 @@ class BashParityTests(unittest.TestCase):
     def test_launcher_from_other_directory_with_spaces(self):
         import shutil
         with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py"):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.4.0", result.stdout)
+            self.assertIn("v0.5.0", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -627,7 +755,7 @@ class BashParityTests(unittest.TestCase):
             repo = base / "repo com espaços"
             repo.mkdir()
             (repo / "legacy").mkdir()
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "legacy/suporte-v0.2.8.sh"):
+            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py", "legacy/suporte-v0.2.8.sh"):
                 shutil.copyfile(ROOT / name, repo / name)
             absolute = base / "absoluto"
             absolute.symlink_to(repo / "suporte.sh")
@@ -643,7 +771,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.4.0", result.stdout)
+                    self.assertIn("v0.5.0", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM

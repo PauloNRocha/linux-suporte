@@ -508,7 +508,7 @@ def _cleanup(process, output, term_grace, kill_grace):
 
 def execute(args, *, timeout, cancellation=None, on_output=None,
             output_streams=("stdout", "stderr"),
-            capture_limit=CAPTURE_LIMIT, term_grace=0.3, kill_grace=0.5):
+            capture_limit=CAPTURE_LIMIT, term_grace=0.3, kill_grace=0.5, env=None):
     """Executa argv em sessão isolada e captura os dois streams com limite.
 
     O executor tem a posse exclusiva do wait do filho. Use Cancellation em
@@ -545,7 +545,7 @@ def execute(args, *, timeout, cancellation=None, on_output=None,
             try:
                 process = subprocess.Popen(args, shell=False, stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                           start_new_session=True)
+                                           start_new_session=True, env=env)
             except (OSError, ValueError) as exc:
                 state, error = START_ERROR, exc
         if process is not None:
