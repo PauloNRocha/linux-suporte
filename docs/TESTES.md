@@ -48,6 +48,8 @@ A revisão do executor acrescenta testes com callback bloqueado, fila saturada e
 
 ### Evidências e resumos da candidata v0.5.0
 
+A regressão de classificação verifica que RTT contraditório ou contagens inválidas tornam a execução normal inconclusiva, com preservação dos campos válidos e da saída original. Os testes também cobrem RTT indisponível, precedência de timeout, cancelamento e erro, agregação por família e resumo da CLI.
+
 Os testes de métricas usam [fixtures com origem registrada](../tests/fixtures/README.md) e casos sintéticos sem rede. Cobrem zero, perda, duplicatas, erros ICMP, RTT, formatos alternativos, localidade, precisão, inconsistência, truncamento e saída interrompida. A matriz do núcleo verifica sucesso integral e parcial, ausência de resposta, incerteza e cancelamento com preservação da primeira família. A CLI é testada com saída técnica, resumo, EOF, launcher, sinais e redirecionamento. A captura e a apresentação têm regressões independentes.
 
 A validação funcional local compara o rodapé de Ping com o resumo da mesma execução em 127.0.0.1 e ::1. Também inclui Traceroute por loopback, coletas de sistema e rede, execução direta e via launcher, EOF e Ctrl+C em pseudoterminal. BusyBox local foi consultado em loopback e recusou a operação por permissão. Suas formas comuns e as de GNU inetutils são verificadas com exemplos baseados nos fontes. SSH e outras distribuições continuam sem homologação real.

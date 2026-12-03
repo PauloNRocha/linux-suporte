@@ -10,6 +10,7 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 - A localidade de mensagens e números do subprocesso Ping é estabilizada, preservando a categoria de caracteres e o ambiente dos demais comandos.
 - Os anúncios por família usam escrita não bloqueante em pipes, terminais e sockets. Resumos incompletos geram aviso de apresentação quando há canal disponível, inclusive durante o cancelamento.
 - O resumo do Ping diferencia mensagens ICMP de erro de respostas ao Ping e explicita divergências de endereço.
+- Uma execução normal de Ping com métricas inválidas fica inconclusiva, com preservação dos campos válidos e da saída original.
 - A nova evidência estruturada e o resumo visível ao usuário justificam o incremento MINOR.
 
 ## v0.4.0 - 2026-12-02

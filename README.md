@@ -145,7 +145,7 @@ Mensagens ICMP de erro ficam registradas separadamente. Em caso de conflito de e
 
 ## Limites preservados e ajustes pontuais
 
-- No Ping, retorno zero comprova resposta daquele destino na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, o resumo diferencia sucesso integral, sucesso parcial, inconclusão e cancelamento, preservando as evidências por família.
+- No Ping, retorno zero acompanhado de evidências válidas e consistentes de recepção permite confirmar resposta na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, o resumo diferencia sucesso integral, sucesso parcial, inconclusão e cancelamento, preservando as evidências por família.
 - `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
 - Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
 - Em Ping e Traceroute, use IPv4 com quatro octetos decimais de 0 a 255, sem zeros à esquerda, como `127.0.0.1`. Essa regra também vale para a parte IPv4 de um endereço como `::ffff:127.0.0.1`. A CLI Python recusa formatos abreviados, inteiros, octais, hexadecimais e mistos antes do diagnóstico. A biblioteca Bash histórica conserva suas regras originais.
