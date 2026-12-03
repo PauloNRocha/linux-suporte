@@ -1,132 +1,52 @@
 # Suporte Linux
 
-Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
+O Suporte Linux é uma ferramenta de diagnóstico para usar no terminal. Ajuda a investigar se um destino responde, por onde passa o tráfego e como estão configurados a rede e o sistema. É útil para quem está aprendendo a usar Linux e para equipes de suporte que precisam repetir testes e consultar a saída técnica.
 
-- Versão publicada `v0.5.0`, com métricas de Ping e resumos de diagnóstico por família IP. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0).
-- Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
-- Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
+A versão estável é a **v0.5.0**. A ferramenta funciona localmente, sem telemetria e sem depender de serviços remotos ou de inteligência artificial para interpretar os resultados. Os testes de rede solicitados enviam tráfego ao destino ou pela rota. Quando você informa um nome, os comandos do sistema podem consultar o serviço de resolução configurado. [Notas da versão](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0)
 
-## Funcionalidades
+## Início rápido
 
-- Menu interativo com Ping, Traceroute, Informações do Sistema e Informações de Rede.
-- Ping IPv4/IPv6 com quatro tentativas para o host informado.
-- Seleção automática da família para IP literal; IPv4, IPv6 ou Ambos para hostname (Enter usa Ambos).
-- Validação com `ipaddress`, incluindo IPv6 comprimido, IPv4 embutido e zone-id (`%interface`).
-- Tratamento de domínio, URL, `host:porta` e `[IPv6]:porta`; portas numéricas de 0 a 65535 são aceitas e descartadas junto com caminho, consulta e fragmento. A ferramenta testa o host.
-- Traceroute com fallback para `tracepath` quando `traceroute` está ausente.
-- CPU, memória RAM e disco, com os fallbacks da implementação Bash.
-- Endereços e gateways IPv4/IPv6 e exibição dos servidores DNS configurados. A exibição de DNS já existia; não é um novo teste de resolução.
-- Detecção de dependências por função e instalação opcional via `apt`/`apt-get`, `dnf`, `yum` ou `pacman`.
-- Mensagens de sucesso, aviso e erro; falhas recuperáveis retornam ao menu.
-
-## Requisitos
-
-- Linux e Python 3.9 ou superior, sem bibliotecas de terceiros ou instalação via `pip`.
-- `readlink` com suporte a `-e` (Coreutils) para resolver links simbólicos no launcher.
-- Bash para o launcher `suporte.sh` e a referência antiga. O Python também pode ser executado diretamente.
-- Rede: `ip`, `ping` e, para rastreamento, `traceroute` ou `tracepath`.
-- Sistema: `free` e `df`; `lscpu` é opcional, com fallback para `/proc/cpuinfo`.
-- `resolvectl` é opcional; na sua ausência, a ferramenta lê `/etc/resolv.conf`.
-
-A implementação Python dispensa `sed`, `awk` e `grep`. Esses comandos continuam necessários para executar a referência Bash e sua suíte original.
-
-| Comando | Debian/Ubuntu | Fedora/RHEL | Arch Linux |
-| --- | --- | --- | --- |
-| `ping` | `iputils-ping` | `iputils` | `iputils` |
-| `ip` | `iproute2` | `iproute` | `iproute2` |
-| `traceroute` | `traceroute` | `traceroute` | `traceroute` |
-
-A ferramenta prioriza `apt-get`, depois `apt`, `dnf`, `yum` e `pacman`. Antes de instalar, pergunta `Instalar ...? [s/N]`; somente `s` ou `sim` (sem distinção de maiúsculas) autoriza. Fora de root, exige `sudo`. Não atualiza índices, não remove pacotes e não executa `pacman -Sy`. Falhas e comandos ainda ausentes após a instalação são informados.
-
-## Instalação
+Você precisa de Linux, Git para clonar o projeto e Python 3.9 ou superior. Abra um terminal e confira a versão do Python. Execute como usuário comum.
 
 ```bash
+python3 --version
 git clone https://github.com/PauloNRocha/linux-suporte.git
 cd linux-suporte
-```
-
-## Uso
-
-Execute sem privilégios administrativos:
-
-```bash
 bash suporte.sh
 ```
 
-Ou execute o Python diretamente:
+Para experimentar o Ping sem enviar pacotes para fora da máquina, escolha `1`, digite `127.0.0.1` e pressione Enter. Esse endereço aponta para a própria máquina (loopback). A ferramenta escolhe IPv4 automaticamente. Se o resultado disser **Destino respondeu**, você confirmou a resposta ao teste local. Para voltar ao menu, pressione Enter. Use `0` ou `q` para sair.
 
-```bash
-python3 suporte.py
-```
+Se a ferramenta oferecer a instalação de uma dependência, confira o nome do pacote. Pressione Enter para recusar ou digite `s` para autorizar. [Requisitos e comportamento da instalação](#requisitos)
 
-O launcher localiza os arquivos acompanhantes pelo caminho real, inclusive quando chamado por links simbólicos absolutos, relativos ou encadeados. O launcher informa um erro claro se `python3` estiver ausente. Instale o Python pelo gerenciador da sua distribuição, respeitando a política de administração do equipamento. Não há instalação automática do próprio interpretador.
+## Funcionalidades
 
-O menu mantém as opções `1` a `4`; `0`, `q` e `Q` encerram. Após um diagnóstico, pressione Enter para voltar. Ctrl+C ou SIGTERM encerram com código 130. O fim da entrada (EOF) encerra normalmente, sem repetir o menu indefinidamente.
+| Opção | O que ajuda a investigar |
+| --- | --- |
+| `1` · Ping | Se o destino respondeu às mensagens de teste (ICMP) e quanto tempo a resposta levou. São até quatro tentativas por família de IP. |
+| `2` · Traceroute | Quais etapas do caminho (saltos) responderam enquanto o comando investigava a rota. |
+| `3` · Informações do Sistema | Qual processador está em uso e quanto de memória e espaço em disco o sistema informa. |
+| `4` · Informações de Rede | Quais endereços, rotas padrão (gateways) e servidores de nomes (DNS) estão configurados. A lista mostra a configuração encontrada. |
 
-Ping e Traceroute exibem a saída à medida que a ferramenta a disponibiliza. O prazo é de 30 segundos por família para Ping e 180 para Traceroute ou tracepath. Ao exceder o prazo, a CLI informa a interrupção e identifica a saída parcial. Canais de saída congestionados podem perder fragmentos da apresentação. A captura e a limpeza do diagnóstico continuam. A instalação consentida continua no terminal, com a política interativa anterior. [Política de execução](docs/ARQUITETURA.md#executor-de-comandos).
+IPv4 e IPv6 são duas famílias de endereços de rede. Ao informar um endereço IP literal, a ferramenta seleciona sua família. Para nomes como `example.test`, escolha IPv4, IPv6 ou Ambos. Enter usa Ambos.
 
-## Compatibilidade com Bash
+### O que está planejado
 
-A implementação original foi preservada integralmente e pode ser executada com:
-
-```bash
-bash legacy/suporte-v0.2.8.sh
-```
-
-O uso existente como biblioteca também permanece disponível:
-
-```bash
-source suporte.sh
-```
-
-Nesse caso, o launcher carrega as funções **Bash v0.2.8**, incluindo `VERSION=0.2.8`, sem iniciar o menu nem alterar opções de shell ou traps. Executar `bash suporte.sh` nesta árvore inicia a aplicação **Python v0.5.0**. Importar `suporte` ou `executor` não inicia o programa nem registra sinais.
-
-## Testes e paridade
-
-Na raiz do repositório:
-
-```bash
-python3 -m unittest discover -s tests -v
-bash tests/test_suporte.sh
-```
-
-Os testes Python usam `unittest`/`unittest.mock`, com comandos de diagnóstico e instalações simulados. Também comparam entradas e argumentos de comandos diretamente com o Bash preservado e verificam launcher, sinais e TTY com processos locais, sem conexão de rede.
-
-O repositório também usa GitHub Actions. Todo Pull Request direcionado à `main` e todo push na `main` executam automaticamente:
-
-- Python 3.9, 3.11 e 3.14: compilação com `py_compile` e suíte `unittest`;
-- Bash: validação de sintaxe e suíte de regressão preservada;
-- ShellCheck no launcher `suporte.sh`.
-
-O CI verifica a compatibilidade da aplicação com o mínimo declarado e duas versões posteriores. O suporte upstream do Python 3.9 terminou. Use um interpretador que ainda receba atualizações de segurança, seja do projeto Python ou do fornecedor da distribuição. Veja o [parecer de compatibilidade](docs/TESTES.md#compatibilidade-com-python).
-
-Na v0.5.0, o CI executa 132 testes Python por versão da matriz e 36 verificações Bash. A validação funcional local abrange Ubuntu, loopback IPv4/IPv6, sistema e rede, redirecionamento e pseudoterminal. Instalações usam mocks. SSH real e outras distribuições ainda aguardam homologação. [Matriz de paridade e roteiro de validação](docs/TESTES.md).
-
-## Documentação do projeto
-
-- [ROADMAP.md](ROADMAP.md) — direção planejada e próximos marcos.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de desenvolvimento, testes e Pull Requests.
-- [AGENTS.md](AGENTS.md) — instruções para agentes de IA que trabalhem no repositório.
-- [docs/ARQUITETURA.md](docs/ARQUITETURA.md) — arquitetura atual e direção técnica.
-- [docs/TESTES.md](docs/TESTES.md) — matriz de paridade e roteiro de validação.
-- [CHANGELOG.md](CHANGELOG.md) — histórico de mudanças por versão.
-
-## Fluxo de contribuição
-
-Para manter a `main` estável, alterações devem ser feitas em branches próprias e integradas por Pull Request. Antes do merge, aguarde os checks do CI, trate comentários de review e mantenha as conversas relevantes resolvidas. Evite desenvolvimento direto na `main`.
-
-Veja [CONTRIBUTING.md](CONTRIBUTING.md) para o processo completo.
+O menu atual oferece os quatro diagnósticos acima. Testes de resolução DNS, HTTP/HTTPS e portas, diagnósticos guiados, relatórios, modernização visual do terminal e interface gráfica estão no planejamento. [Roadmap](ROADMAP.md)
 
 ## Resumos dos diagnósticos
 
-O Ping exibe pacotes, perda e RTT por família quando há dados verificáveis. A saída técnica pode aparecer em inglês para estabilizar o formato do Ping. O resumo permanece em português. Exemplo ilustrativo com resposta IPv4 e IPv6 sem resposta:
+O Ping mostra a saída do comando à medida que ela é recebida e apresenta um resumo em português. A saída técnica do Ping pode aparecer em inglês para manter o formato das métricas previsível. Os valores abaixo são sintéticos.
 
 ```text
 IPv4
   Transmitidos: 4
   Recebidos: 4
   Perda: 0%
-  RTT médio: 0,041 ms
+  RTT mínimo: 12,000 ms
+  RTT médio: 13,000 ms
+  RTT máximo: 14,000 ms
+  mdev (desvio padrão populacional): 0,707 ms
   Resultado: Destino respondeu.
 
 IPv6
@@ -138,18 +58,74 @@ IPv6
 Resultado geral: Sucesso parcial.
 ```
 
-Timeout e cancelamento permanecem separados da ausência de resposta. O Traceroute resume a conclusão da execução e mantém a chegada ao destino como indeterminada. A captura técnica é limitada a 256 KiB por fluxo, com indicação de truncamento. [Contrato do núcleo](docs/ARQUITETURA.md#contrato-de-evidências-do-ping) · [Changelog](CHANGELOG.md).
+- **Perda de pacotes** é a proporção de mensagens enviadas que não receberam resposta naquela amostra. Quatro mensagens enviadas e três respostas correspondem a 25% de perda.
+- **RTT** é o tempo de ida e volta de uma mensagem até o destino, medido pelo Ping em milissegundos. O resumo pode mostrar o menor, o médio e o maior tempo observado. Compare medições do mesmo cenário, pois distância, rota e tipo de conexão influenciam o resultado.
+- **mdev** mede o quanto os tempos de resposta variaram em torno da média. É o desvio padrão populacional reportado pelo `iputils` para aquela amostra. Outras ferramentas e contextos usam definições diferentes de variação de atraso.
+- **Sucesso parcial** indica que uma família respondeu e a outra ficou sem resposta ou sem confirmação. No exemplo, o IPv4 respondeu e o IPv6 não respondeu à amostra.
+- **Resultado inconclusivo** aparece quando as evidências são insuficientes ou inconsistentes. Valores ausentes aparecem como indisponíveis. Prazo excedido (timeout), cancelamento e erro de execução têm indicações próprias.
 
-Mensagens ICMP de erro ficam registradas separadamente. Em caso de conflito de endereço, o resumo mostra o literal informado pelo comando e indica que a origem das respostas está indeterminada. Sob contrapressão, a CLI tenta sinalizar a perda do resumo por um canal disponível.
+No Traceroute, **execução concluída** indica que o comando terminou. A chegada ao destino permanece indeterminada no resumo. Um salto sem resposta pode deixar de responder à consulta e ainda encaminhar o tráfego. [Contrato das evidências](docs/ARQUITETURA.md#contrato-de-evidências-do-ping)
+
+## Requisitos
+
+- Linux e Python 3.9 ou superior, com biblioteca padrão. Prefira um interpretador que receba atualizações de segurança do projeto Python ou da sua distribuição. [Compatibilidade com Python](docs/TESTES.md#compatibilidade-com-python)
+- Bash e `readlink -e` (Coreutils) para o launcher. A execução direta com Python dispensa o launcher.
+- Rede: `ip`, `ping` e `traceroute` ou `tracepath`. `resolvectl` é opcional. Se estiver ausente, a ferramenta lê `/etc/resolv.conf`.
+- Sistema: `free` e `df`. Quando `lscpu` está ausente ou não informa o modelo, a ferramenta consulta `/proc/cpuinfo`.
+
+| Comando | Debian/Ubuntu | Fedora/RHEL | Arch Linux |
+| --- | --- | --- | --- |
+| `ping` | `iputils-ping` | `iputils` | `iputils` |
+| `ip` | `iproute2` | `iproute` | `iproute2` |
+| `traceroute` | `traceroute` | `traceroute` | `traceroute` |
+
+A ferramenta prioriza `apt-get`, depois `apt`, `dnf`, `yum` e `pacman`. A confirmação aceita somente `s` ou `sim`, sem distinção de maiúsculas. Fora de root, usa `sudo` para a instalação autorizada. Ela não atualiza índices, não remove pacotes e não executa `pacman -Sy`. Se o comando continuar indisponível, a ferramenta avisa. Instale o próprio Python pelo gerenciador da distribuição, conforme a política de administração da máquina.
+
+### Compatibilidade validada
+
+- **Validação funcional local:** Ubuntu, Ping e Traceroute em loopback IPv4 e IPv6, informações do sistema e da rede, redirecionamento e pseudoterminal.
+- **Compatibilidade esperada:** Debian, Fedora/RHEL e Arch Linux, conforme disponibilidade dos comandos e pacotes. SSH real e as demais distribuições aguardam homologação funcional.
+- **CI:** Python 3.9, 3.11 e 3.14 em runners Ubuntu, com 132 testes Python por versão, 36 verificações Bash e ShellCheck. Os testes usam processos locais controlados e simulam a instalação de pacotes. [Escopo dos testes](docs/TESTES.md)
+
+## Instalação
+
+Siga o [início rápido](#início-rápido) para clonar e executar. Você também pode baixar o código-fonte da [página de releases](https://github.com/PauloNRocha/linux-suporte/releases), extrair o arquivo e executar `bash suporte.sh` na pasta extraída. O projeto roda a partir dessa pasta.
+
+### Atualização e remoção
+
+Em um clone, confira suas alterações antes de trocar de versão. Depois de guardar edições locais, atualize as referências e escolha a tag indicada na página de releases. O exemplo seleciona a versão estável atual.
+
+```bash
+git status --short
+git fetch --tags origin
+git switch --detach v0.5.0
+bash suporte.sh
+```
+
+Se você baixou um arquivo da release, extraia a versão nova em outra pasta. Para remover a ferramenta, guarde suas edições e mova para a lixeira a pasta clonada ou extraída. Pacotes do sistema instalados com sua autorização ficam sob controle do gerenciador da distribuição e podem ser usados por outros programas.
+
+## Uso
+
+O launcher resolve links simbólicos e executa a aplicação Python. Se preferir, execute `python3 suporte.py` na pasta do projeto. `0`, `q` ou `Q` saem do menu. Ctrl+C ou SIGTERM encerram com código 130. Se a entrada terminar (EOF), o programa fecha normalmente.
+
+Você pode informar um domínio, IP ou URL, inclusive `host:porta` e `[IPv6]:porta`. A ferramenta testa apenas o host. Caminho, consulta, fragmento e porta são descartados. Use IPv4 decimal convencional com quatro octetos sem zeros à esquerda. IPv6 comprimido, IPv4 embutido e identificador de interface (`%interface`) são aceitos conforme a validação. Nomes internos e internacionalizados dependem do resolvedor do sistema. [Regras e diferenças de paridade](docs/TESTES.md#matriz-de-paridade-v028-bash-versus-v050-python)
 
 ## Limites preservados e ajustes pontuais
 
-- No Ping, retorno zero acompanhado de evidências válidas e consistentes de recepção permite confirmar resposta na família testada. No Traceroute, retorno zero indica somente execução concluída. Em Ambos, o resumo diferencia sucesso integral, sucesso parcial, inconclusão e cancelamento, preservando as evidências por família.
-- `tracepath` substitui um `traceroute` ausente, não uma execução que retornou erro. Analogamente, `/etc/resolv.conf` é usado quando `resolvectl` está ausente, não quando ele falha.
-- Zone-id é repassado ao comando e depende de uma interface válida na máquina. A validação sintática não prova conectividade ou existência da interface.
-- Em Ping e Traceroute, use IPv4 com quatro octetos decimais de 0 a 255, sem zeros à esquerda, como `127.0.0.1`. Essa regra também vale para a parte IPv4 de um endereço como `::ffff:127.0.0.1`. A CLI Python recusa formatos abreviados, inteiros, octais, hexadecimais e mistos antes do diagnóstico. A biblioteca Bash histórica conserva suas regras originais.
-- Nomes como `host-27`, `127.intra.` e `42.ação.test` continuam aceitos pelo parser. Um nome exclusivamente numérico como `127` pode ser interpretado como IP. Para esse host, use o nome completo com um sufixo inequívoco, como `127.intra`, se estiver configurado, ou informe o IP decimal convencional.
-- O parser agora aceita `::` de ponta a ponta e rejeita hosts iniciados por `-`, evitando que virem opções de comandos. As diferenças estão detalhadas em [docs/TESTES.md](docs/TESTES.md).
+- Um Ping sem resposta na amostra não prova que o destino está desligado. Um gateway ou servidor DNS listado não prova que o serviço está funcional.
+- Os prazos são de 30 segundos por família para Ping e 180 para Traceroute ou tracepath. O resumo sinaliza uma interrupção e a saída parcial. A captura tem limite de 256 KiB por fluxo. Sob congestionamento, a apresentação pode perder fragmentos enquanto a supervisão e a limpeza continuam.
+- `tracepath` é o substituto quando `traceroute` está ausente. A ferramenta mantém a indicação do erro ou do prazo excedido se `traceroute` chegou a ser executado.
+- Para dados de rede e sistema, trate saídas como potencialmente privadas. Antes de compartilhar, substitua endereços internos, nomes de máquinas, usuários e caminhos locais por exemplos. Envie apenas o trecho necessário, sem credenciais, dados de clientes ou mapas da rede. [Orientações de contribuição](CONTRIBUTING.md#pedir-ajuda-e-relatar-problemas)
+
+## Compatibilidade com Bash
+
+A referência original v0.2.8 pode ser executada com `bash legacy/suporte-v0.2.8.sh`. Quem usa `source suporte.sh` continua recebendo a biblioteca Bash antiga, com `VERSION=0.2.8`, sem iniciar o menu ou alterar opções ou traps. Executar `bash suporte.sh` inicia a versão Python. Importar `suporte` ou `executor` preserva os handlers de sinais. O Bash histórico e sua suíte usam utilitários como `sed`, `awk` e `grep`.
+
+## Fluxo de contribuição
+
+Para pedir ajuda ou relatar um erro, use [Issues](https://github.com/PauloNRocha/linux-suporte/issues) com uma descrição do que aconteceu e um exemplo anonimizado. Se suspeitar de uma vulnerabilidade, siga a [política de segurança](SECURITY.md) para tratar o relato privadamente.
+
+Para contribuir, consulte o [guia de contribuição](CONTRIBUTING.md), o [roteiro de testes](docs/TESTES.md) e a [arquitetura](docs/ARQUITETURA.md). O [changelog](CHANGELOG.md) registra mudanças e o [roadmap](ROADMAP.md) indica as próximas prioridades. As orientações para agentes estão em [AGENTS.md](AGENTS.md).
 
 ## Créditos
 
@@ -159,4 +135,4 @@ Mensagens ICMP de erro ficam registradas separadamente. Em caso de conflito de e
 
 ## Licença
 
-Este projeto está licenciado sob a licença MIT. Veja [LICENSE](LICENSE).
+O projeto está licenciado sob a licença MIT. [LICENSE](LICENSE)
