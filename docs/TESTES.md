@@ -46,7 +46,9 @@ A suíte cobre os dois pipes simultâneos, captura e truncamento, bytes inválid
 
 A revisão do executor acrescenta testes com callback bloqueado, fila saturada e CLI real com um comando sintético e pipes fechados ou sem leitor ativo. Um supervisor externo verifica o término do filho antes de voltar a ler, além do código 130 após SIGINT e SIGTERM. Fixtures cobrem permissões negadas, montagem restrita, stat malformado, perda de posse de espera e falhas de chamadas, de registro e de fechamento dos pipes. Processos experimentais têm alarme independente e o supervisor tem prazo próprio. O sistema hospedeiro não é reconfigurado.
 
-### Evidências e resumos da candidata v0.5.0
+### Evidências e resumos da v0.5.0
+
+O CI da v0.5.0 inclui 132 testes Python em cada versão da matriz (3.9, 3.11 e 3.14) e 36 verificações Bash, além de compilação, sintaxe individual e ShellCheck.
 
 A regressão de classificação verifica que RTT contraditório ou contagens inválidas tornam a execução normal inconclusiva, com preservação dos campos válidos e da saída original. Os testes também cobrem RTT indisponível, precedência de timeout, cancelamento e erro, agregação por família e resumo da CLI.
 

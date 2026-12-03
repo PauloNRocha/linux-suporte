@@ -259,7 +259,7 @@ A referência organiza a tela em cabeçalho com nome e versão, menu numerado co
 
 ### Segunda etapa: resumo alimentado pelo núcleo
 
-O resumo textual da candidata já consome evidências de pacotes, perda e RTT do núcleo. Um painel futuro poderá reutilizar esses campos e preservar as mesmas condições e limitações do resultado.
+O resumo textual da v0.5.0 consome evidências de pacotes, perda e RTT do núcleo. Um painel futuro poderá reutilizar esses campos e preservar as mesmas condições e limitações do resultado.
 
 A apresentação deve respeitar os limites de cada evidência:
 

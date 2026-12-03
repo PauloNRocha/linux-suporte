@@ -2,8 +2,7 @@
 
 Ferramenta simples em Python 3 para auxiliar técnicos de suporte no diagnóstico de sistemas Linux, com foco em Debian/Ubuntu e compatibilidade com Fedora/RHEL e Arch Linux.
 
-- Versão publicada `v0.4.0` — executor reutilizável com prazos, cancelamento e captura limitada. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.4.0).
-- Candidata em revisão `v0.5.0` — evidências de execução e resumos por família.
+- Versão publicada `v0.5.0`, com métricas de Ping e resumos de diagnóstico por família IP. [Notas de lançamento](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0).
 - Referência estável preservada: `v0.2.8`, em `legacy/suporte-v0.2.8.sh`.
 - Esta etapa mantém o escopo existente. Não inclui testes DNS, HTTP/HTTPS, portas, análise de logs ou exportação de relatórios.
 
@@ -101,7 +100,7 @@ O repositório também usa GitHub Actions. Todo Pull Request direcionado à `mai
 
 O CI verifica a compatibilidade da aplicação com o mínimo declarado e duas versões posteriores. O suporte upstream do Python 3.9 terminou. Use um interpretador que ainda receba atualizações de segurança, seja do projeto Python ou do fornecedor da distribuição. Veja o [parecer de compatibilidade](docs/TESTES.md#compatibilidade-com-python).
 
-Na v0.4.0, o CI executa 101 testes Python por versão da matriz e 36 verificações Bash. A validação funcional local abrange Ubuntu, loopback IPv4/IPv6, sistema e rede, redirecionamento e pseudoterminal. Instalações usam mocks. SSH real e outras distribuições ainda aguardam homologação. [Matriz de paridade e roteiro de validação](docs/TESTES.md).
+Na v0.5.0, o CI executa 132 testes Python por versão da matriz e 36 verificações Bash. A validação funcional local abrange Ubuntu, loopback IPv4/IPv6, sistema e rede, redirecionamento e pseudoterminal. Instalações usam mocks. SSH real e outras distribuições ainda aguardam homologação. [Matriz de paridade e roteiro de validação](docs/TESTES.md).
 
 ## Documentação do projeto
 

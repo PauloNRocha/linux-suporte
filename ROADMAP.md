@@ -22,13 +22,14 @@ Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramen
 - Preservar testes individuais mesmo quando existirem fluxos automatizados mais completos.
 - Permitir aprofundar uma categoria sem obrigar o usuário a executar um diagnóstico completo.
 
-## Funcionalidades publicadas até a v0.4.0
+## Funcionalidades publicadas até a v0.5.0
 
 A implementação principal está em Python, com compatibilidade preservada com a referência Bash v0.2.8. O projeto já possui:
 
 - Ping IPv4 e IPv6 integrado ao núcleo estruturado de diagnóstico;
-- resultados e evidências estruturados para Ping, distinguindo sucesso, ausência de resposta, erro e teste não executado;
-- Traceroute/tracepath integrado ao núcleo estruturado, com fallback por ausência e evidências de execução, sem inferir chegada ao destino;
+- métricas estruturadas de Ping para contagens, perda e RTT, com indicação de disponibilidade e validade;
+- resumos por família que distinguem sucesso integral, parcial, ausência de resposta, resultado inconclusivo e cancelamento, preservando as evidências já coletadas;
+- Traceroute/tracepath com resumo por família, fallback por ausência e chegada ao destino indeterminada;
 - informações de sistema e rede;
 - executor reutilizável com prazos por diagnóstico, cancelamento cooperativo e supervisão de grupos de processos;
 - captura limitada de stdout e stderr, evidência de limpeza e apresentação progressiva com indicação de descarte;
@@ -42,8 +43,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 | Prioridade | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Em revisão | Consolidar evidências e métricas dos diagnósticos | Métricas de Ping, resumo por família, cancelamento e distinção entre resultados parciais e inconclusivos |
-| Após consolidar as métricas | Modernizar a apresentação da CLI | Contratos estáveis, testes de IPv4/IPv6 e uso por SSH |
+| Próxima etapa | Modernizar a interface de terminal | Reutilizar os contratos de evidências e preservar a operação em IPv4/IPv6, SSH e ambientes sem interface gráfica |
 | Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
 | Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
 | Conforme necessidade de distribuição | Simplificar instalação e ampliar homologação | Matriz real de distribuições e requisitos documentados |
@@ -58,13 +58,13 @@ A implementação principal está em Python, com compatibilidade preservada com 
 ## Evolução do núcleo de diagnóstico
 
 - Separar progressivamente interface, execução, diagnóstico e apresentação.
-- Estender os resultados estruturados a outros diagnósticos e modelar pacotes, perda e RTT de Ping antes de exibi-los no resumo.
+- Estender a outros diagnósticos os contratos de evidências usados pelo Ping e pelo Traceroute.
 - Distinguir medição, falha do teste, erro de execução e falta de evidência. Preservar a paridade IPv4/IPv6 e a saída técnica.
 
 ## Modernização da CLI
 
+- Revisar os dois conceitos de interface de terminal e os três conceitos de interface gráfica durante o planejamento da identidade visual.
 - Começar por cabeçalho, seções, parâmetros e atalhos contextuais, mantendo menu numerado e Enter.
-- Recuperar e revisar os protótipos visuais originais ao iniciar a modernização.
 - Preservar a saída simples em SSH, com entrada e saída redirecionadas e em terminais estreitos.
 - Apresentar resumo por família ao lado ou abaixo da saída técnica quando as métricas estiverem disponíveis no núcleo. Diferenciar execução concluída de chegada ao destino e dados configurados de funcionamento testado.
 - Avaliar setas, campos editáveis e seletores conforme necessidades de uso. A direção visual está descrita na [arquitetura da CLI](docs/ARQUITETURA.md#evolução-visual-da-cli).
