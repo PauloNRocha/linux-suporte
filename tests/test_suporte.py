@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import ANY, Mock, call, patch
 
 import suporte as s
-from test_diagnostics import ping_data
+from test_diagnostics import invalid_rtt_data, ping_data
 
 ROOT = Path(__file__).resolve().parents[1]
 VALID4 = ("8.8.8.8", "127.0.0.1", "192.168.1.1", "10.0.0.1", "0.0.0.0", "255.255.255.255")
@@ -218,6 +218,28 @@ class DependencyTests(QuietTest):
 
 
 class DiagnosticTests(QuietTest):
+    def test_inconsistent_ping_metrics_make_cli_summary_inconclusive(self):
+        for code, received in ((0, 4), (1, 0)):
+            with self.subTest(code=code):
+                self.out.seek(0)
+                self.out.truncate()
+                text = invalid_rtt_data(code)
+
+                def managed(args, **options):
+                    options["on_output"]("stdout", text)
+                    return execution(args, code, stdout=text)
+
+                self.managed.side_effect = managed
+                with patch.object(s, "ensure_cmd", return_value=True), patch.object(s, "ask", side_effect=["example.test", "1"]):
+                    s.teste_ping()
+                output = self.out.getvalue()
+                self.assertIn(text, output)
+                self.assertIn(f"Recebidos: {received}", output)
+                self.assertIn("Métricas: Valores inválidos ou inconsistentes.", output)
+                self.assertIn("Resultado geral: Resultado inconclusivo.", output)
+                self.assertNotIn("Sucesso integral.", output)
+                self.assertNotIn("Nenhuma resposta", output)
+
     def test_icmp_error_without_echo_reply_preserves_original_error_and_no_response(self):
         error = "From 192.0.2.1 icmp_seq=1 Destination Host Unreachable"
         text = error + "\n" + ping_data(1).replace("0 received,", "0 received, +4 errors,")

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import executor as ex
-from ping_metrics import parse_ping
+from ping_metrics import INVALID, parse_ping
 
 STATUS_OK = "ok"
 STATUS_WARNING = "warning"
@@ -130,7 +130,8 @@ def ping_check(host, family, runner):
         packets = metrics.packets
         if result.returncode not in (0, 1):
             condition = EXECUTION_ERROR
-        elif incomplete or metrics.address_conflict or not packets or not packets.transmitted:
+        elif (incomplete or metrics.availability == INVALID or metrics.address_conflict
+              or not packets or not packets.transmitted):
             condition = INCONCLUSIVE
         elif result.returncode == 0 and packets.received:
             condition = REPLIED if packets.received == packets.transmitted else REPLIED_WITH_LOSS

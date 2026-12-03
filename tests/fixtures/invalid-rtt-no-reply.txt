@@ -1,0 +1,3 @@
+--- example.test ping statistics ---
+4 packets transmitted, 0 received, 100% packet loss
+rtt min/avg/max/mdev = 1/2/3/0 ms
