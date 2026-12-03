@@ -8,6 +8,8 @@ Todas as mudanças notáveis deste projeto serão documentadas aqui.
 - Consolidação por família distingue sucesso integral, sucesso parcial, ausência de resposta, resultado inconclusivo e cancelamento. O resumo textual preserva a saída técnica progressiva.
 - Traceroute e tracepath exibem estados por família e conclusão da execução. A chegada ao destino permanece indeterminada.
 - A localidade de mensagens e números do subprocesso Ping é estabilizada, preservando a categoria de caracteres e o ambiente dos demais comandos.
+- Os anúncios por família usam escrita não bloqueante em pipes, terminais e sockets. Resumos incompletos geram aviso de apresentação quando há canal disponível, inclusive durante o cancelamento.
+- O resumo do Ping diferencia mensagens ICMP de erro de respostas ao Ping e explicita divergências de endereço.
 - A nova evidência estruturada e o resumo visível ao usuário justificam o incremento MINOR.
 
 ## v0.4.0 - 2026-12-02

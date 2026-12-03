@@ -52,6 +52,8 @@ Os testes de métricas usam [fixtures com origem registrada](../tests/fixtures/R
 
 A validação funcional local compara o rodapé de Ping com o resumo da mesma execução em 127.0.0.1 e ::1. Também inclui Traceroute por loopback, coletas de sistema e rede, execução direta e via launcher, EOF e Ctrl+C em pseudoterminal. BusyBox local foi consultado em loopback e recusou a operação por permissão. Suas formas comuns e as de GNU inetutils são verificadas com exemplos baseados nos fontes. SSH e outras distribuições continuam sem homologação real.
 
+Os testes de contrapressão da CLI usam pipes reais com supervisão externa, sinais repetidos e Ping sintético sem rede. Cobrem o início da bateria, a transição entre famílias e a apresentação do resumo, com canal cheio, fechado e retomada da leitura. Verificam código 130, preservação da evidência IPv4, ausência de um novo processo IPv6 após cancelamento, flags herdadas e aviso em escrita parcial. Fixtures de ICMP e conflito de endereço verificam a semântica da apresentação.
+
 ### Regressões históricas do contrato do núcleo
 
 Validação local adicional em 15/09/2026: **61 testes Python passaram**. As quatro novas verificações cobrem:

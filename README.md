@@ -135,11 +135,13 @@ IPv6
   Recebidos: 0
   Perda: 100%
   RTT: Indisponível
-  Resultado: Nenhuma resposta ICMP recebida durante o teste.
+  Resultado: Nenhuma resposta ao Ping recebida durante o teste.
 Resultado geral: Sucesso parcial.
 ```
 
 Timeout e cancelamento permanecem separados da ausência de resposta. O Traceroute resume a conclusão da execução e mantém a chegada ao destino como indeterminada. A captura técnica é limitada a 256 KiB por fluxo, com indicação de truncamento. [Contrato do núcleo](docs/ARQUITETURA.md#contrato-de-evidências-do-ping) · [Changelog](CHANGELOG.md).
+
+Mensagens ICMP de erro ficam registradas separadamente. Em caso de conflito de endereço, o resumo mostra o literal informado pelo comando e indica que a origem das respostas está indeterminada. Sob contrapressão, a CLI tenta sinalizar a perda do resumo por um canal disponível.
 
 ## Limites preservados e ajustes pontuais
 
