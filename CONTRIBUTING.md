@@ -9,6 +9,14 @@ Contribuições são bem-vindas. O objetivo deste projeto é continuar simples, 
 - Para validação e paridade, consulte [docs/TESTES.md](docs/TESTES.md).
 - Se estiver usando um agente de IA, leia também [AGENTS.md](AGENTS.md).
 
+## Pedir ajuda e relatar problemas
+
+Use [Issues](https://github.com/PauloNRocha/linux-suporte/issues) para perguntas de uso, bugs e melhorias. Descreva em suas palavras o que tentou fazer, o resultado esperado e a versão que aparece no menu. Exemplos em loopback ou com dados sintéticos ajudam a reproduzir o problema.
+
+Se compartilhar saída do terminal, mostre só o trecho essencial. Substitua IPs internos, nomes de máquinas, usuários e caminhos pessoais. Preserve credenciais, dados de clientes, configurações completas e topologias privadas fora do relato. Suspeitas de vulnerabilidade devem seguir a [política de segurança](SECURITY.md).
+
+Mantenha comentários respeitosos e centrados na contribuição. Para lidar com assédio ou outro comportamento inadequado, procure o mantenedor em privado.
+
 ## Fluxo de desenvolvimento
 
 Evite desenvolver diretamente na `main`.
@@ -17,11 +25,11 @@ Evite desenvolver diretamente na `main`.
 2. Faça alterações pequenas e focadas.
 3. Execute os testes relevantes localmente.
 4. Abra um Pull Request para `main`.
-5. Aguarde o CI.
-6. Trate comentários de review e resolva conversas relevantes.
-7. Faça merge somente com o PR em estado consistente.
+5. Aguarde os jobs `Python 3.9`, `Python 3.11`, `Python 3.14` e `Bash e ShellCheck` no commit final do PR.
+6. Submeta a alteração à revisão independente da engenharia e considere o Codex Code Review quando disponível. Trate os comentários e resolva as conversas relevantes.
+7. O mantenedor autoriza a integração quando a validação estiver completa.
 
-O projeto prefere **Squash and merge** para manter o histórico da `main` compacto.
+O projeto usa **Squash and merge** como procedimento para manter o histórico da `main` linear. A revisão do Codex complementa a da engenharia. Os checks automáticos obrigatórios, quando configurados, são os jobs de CI listados acima.
 
 ## Nomes de branch
 
@@ -32,6 +40,7 @@ Use nomes curtos e descritivos, por exemplo:
 - `docs/manual-uso`
 - `test/caso-regressao`
 - `chore/ci`
+- `docs/guia-de-uso`
 
 ## Testes locais
 
@@ -70,6 +79,8 @@ Os testes do executor usam processos locais controlados, supervisão externa com
 
 A CLI é uma interface de primeira classe. Alterações futuras em outras interfaces devem reutilizar o mesmo núcleo de diagnóstico e não reduzir a capacidade de uso em terminal, SSH ou ambiente headless.
 
+Ao propor mudanças de apresentação, considere quem está começando, quem atende chamados e quem precisa investigar detalhes técnicos. Explique os termos especializados e confira se as mensagens distinguem o que foi observado do que ainda precisa ser verificado. Use dados sintéticos ou de laboratório autorizado nos exemplos e fixtures. [Direção do projeto](ROADMAP.md#visão-do-produto)
+
 ## Documentação
 
 Atualize a documentação quando a mudança alterar:
@@ -107,12 +118,4 @@ O Bash histórico mantém sua versão própria, 0.2.8. Tags e releases já publi
 
 ## Pull Requests
 
-Um bom Pull Request deve deixar claro:
-
-- qual problema está sendo resolvido;
-- o que foi alterado;
-- o que ficou fora do escopo;
-- como a mudança foi validada;
-- riscos ou limitações conhecidas, quando houver.
-
-Mantenha o PR focado. Mudanças independentes devem, sempre que possível, ser separadas.
+Use o [modelo de Pull Request](.github/pull_request_template.md) para resumir a mudança, a validação e as limitações. Separe mudanças independentes para facilitar a revisão. Abra como rascunho enquanto a proposta ainda estiver em preparação.

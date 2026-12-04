@@ -4,11 +4,13 @@ O roadmap organiza o trabalho por objetivo, maturidade e dependência técnica. 
 
 ## Visão do produto
 
-O objetivo do projeto não é apenas reunir comandos Linux em um menu.
+O Suporte Linux deve transformar sintomas relatados em diagnósticos reproduzíveis e compreensíveis. A mesma interface deve servir a três perfis, com detalhes disponíveis quando forem úteis.
 
-A direção desejada é transformar sintomas relatados pelo usuário em diagnósticos reproduzíveis e compreensíveis, mantendo os dados técnicos disponíveis para quem precisar aprofundar a análise.
+- **Usuário iniciante** executa verificações e entende os resultados sem conhecimento prévio de Linux ou redes.
+- **Equipe de suporte** repete diagnósticos padronizados e reúne evidências para encaminhar chamados.
+- **Profissional especializado** consulta saídas e informações técnicas para aprofundar a investigação.
 
-Em vez de exigir que o usuário saiba qual comando executar primeiro, a ferramenta deve evoluir para conduzir verificações, correlacionar resultados e indicar próximos passos com base em evidências.
+Cada diagnóstico deve procurar explicar o que está sendo testado, por que o teste importa, qual foi o resultado, o que ele significa e o que o usuário pode fazer a seguir. A linguagem inicial deve ser acessível e manter os termos técnicos explicados. As conclusões e os próximos passos precisam respeitar o alcance das evidências.
 
 ## Princípios do roadmap
 
@@ -41,13 +43,22 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 ## Prioridades e dependências
 
-| Prioridade | Objetivo | Critério ou dependência |
+As etapas organizam a evolução. Sua ordem e seu escopo podem mudar com descobertas, dependências técnicas e resultados de validação. Elas não fixam versões futuras.
+
+| Etapa | Objetivo | Critério ou dependência |
 | --- | --- | --- |
-| Próxima etapa | Modernizar a interface de terminal | Reutilizar os contratos de evidências e preservar a operação em IPv4/IPv6, SSH e ambientes sem interface gráfica |
-| Conforme a maturidade | Expandir diagnósticos individuais e por categoria | Ferramentas disponíveis, evidências testáveis e consentimento explícito |
-| Após consolidar as evidências | Correlacionar resultados, guiar a investigação e gerar relatórios | Resultados estruturados e regras determinísticas |
-| Conforme necessidade de distribuição | Simplificar instalação e ampliar homologação | Matriz real de distribuições e requisitos documentados |
-| Experimental | Avaliar GUI opcional e interações avançadas | Núcleo reutilizável e CLI plenamente utilizável |
+| 01 | Estabilização e governança | Regressões, CI, documentação e versionamento |
+| 02 | Executor robusto | Prazos, cancelamento, captura e supervisão de processos |
+| 03 | Evidências estruturadas | Resultados reutilizáveis e limites de interpretação explícitos |
+| AP | Preparação e abertura pública | Privacidade, titularidade, documentação, segurança e governança |
+| 04 | Modernização visual e didática | Reutilizar evidências e preservar a operação em IPv4/IPv6, SSH e ambientes sem interface gráfica |
+| 05 | Gerenciamento de ambiente e dependências | Inspeção local, capacidades verificáveis e instalação mediante consentimento |
+| 06 | Expansão dos diagnósticos | Ferramentas disponíveis, evidências testáveis e escopo explícito |
+| 07 | Motor de correlação | Resultados estruturados e regras determinísticas |
+| 08 | Diagnósticos guiados | Verificações reproduzíveis e próximos passos fundamentados |
+| 09 | Diagnóstico completo do sistema | Combinar verificações locais e de rede em modo somente de leitura |
+| 10 | Exportação de relatórios | Evidências compreensíveis, detalhes técnicos e proteção de dados |
+| Futuras | GUI, histórico e automações seguras | Núcleo reutilizável, CLI funcional e consentimento para mudanças no sistema |
 
 ## Estabilização e qualidade
 
@@ -63,6 +74,7 @@ A implementação principal está em Python, com compatibilidade preservada com 
 
 ## Modernização da CLI
 
+- Explicar o teste antes de executá-lo e apresentar resultados compreensíveis primeiro, com saída técnica disponível para aprofundamento.
 - Revisar os dois conceitos de interface de terminal e os três conceitos de interface gráfica durante o planejamento da identidade visual.
 - Começar por cabeçalho, seções, parâmetros e atalhos contextuais, mantendo menu numerado e Enter.
 - Preservar a saída simples em SSH, com entrada e saída redirecionadas e em terminais estreitos.
@@ -72,6 +84,12 @@ A implementação principal está em Python, com compatibilidade preservada com 
 ## Diagnósticos individuais
 
 Os comandos pontuais permanecem acessíveis mesmo com fluxos automatizados. A evolução inclui Traceroute/MTR, resolução DNS, HTTP/HTTPS, conectividade TCP em porta específica e melhores informações de rota, rede e sistema. Os novos diagnósticos devem funcionar na CLI e poder ser reutilizados por outros fluxos.
+
+### Evidências estruturadas de Traceroute
+
+A evolução deve avaliar formatos das ferramentas e registrar, quando verificáveis, saltos investigados, saltos com e sem resposta, último salto com resposta, endereço de destino informado pelo comando, tempos, múltiplos endereços por salto e respostas parciais. Avaliar evidências de chegada ao destino, métodos UDP, ICMP e TCP e futura integração com MTR.
+
+Registrar separadamente a conclusão da execução, a resposta observada do destino e a confirmação de chegada sustentada pelas evidências. Um salto intermediário sem resposta não demonstra perda no encaminhamento. Usar formatos verificáveis e exemplos sintéticos ou de laboratório autorizado, sem publicar saídas da infraestrutura do mantenedor como fixtures.
 
 ## Diagnósticos aprofundados
 
@@ -103,6 +121,12 @@ Reunir sistema, rede, conectividade, DNS e serviços em uma execução somente d
 - Documentar requisitos, instalação, atualização e remoção antes de escolher um formato de distribuição.
 - Avaliar distribuição simples a partir de uma entrega verificada e preservar a execução direta em ambientes de suporte.
 - Manter explícita a autorização para qualquer instalação ou alteração privilegiada.
+
+### Gerenciamento de ambiente e dependências
+
+Planejar uma inspeção inicial rápida, local e somente de leitura. Identificar distribuição e versão por `/etc/os-release`, arquitetura, Python, gerenciador e privilégios disponíveis. Verificar as ferramentas necessárias aos diagnósticos implementados, alternativas disponíveis e capacidades confirmadas. Uma ferramenta ausente deve afetar somente as funções que precisam dela. Uma área própria poderá mostrar a disponibilidade e oferecer instalação consentida. [Responsabilidades e estados planejados](docs/ARQUITETURA.md#gerenciamento-de-ambiente-e-dependências)
+
+Para futuras instalações assistidas, validar o mapeamento entre comando, pacote e distribuição. Mostrar finalidade, pacote, comando e mudanças propostas pelo gerenciador antes de pedir autorização. Usar simulação quando houver suporte confiável, exigir consentimento mesmo como root e elevar privilégios somente na operação necessária. Depois da instalação, validar a capacidade, registrar as mudanças conhecidas e orientar a recuperação. Evitar remoção automática como mecanismo genérico de rollback e preservar a execução da aplicação como usuário comum.
 
 ## Compatibilidade entre distribuições
 
