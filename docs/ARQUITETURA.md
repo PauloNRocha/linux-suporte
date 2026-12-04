@@ -214,6 +214,14 @@ núcleo de diagnóstico
 
 O objetivo é que cada diagnóstico possua uma única implementação reutilizável. A extração deve ser progressiva: comportamentos existentes são movidos para o núcleo sem exigir uma reescrita ampla da aplicação.
 
+## Gerenciamento de ambiente e dependências
+
+O planejamento prevê uma inspeção inicial rápida, local e somente de leitura. Ela deve identificar distribuição e versão por `/etc/os-release`, arquitetura, versão do Python, gerenciador e privilégios disponíveis. Para os diagnósticos implementados, deve identificar ferramentas necessárias, alternativas e capacidades verificáveis. As funções independentes devem continuar disponíveis quando outra função tiver uma dependência ausente.
+
+A disponibilidade pode ser apresentada como **comando encontrado**, **ferramenta alternativa disponível** ou **comando ausente**. Uma verificação de capacidade deve distinguir **funcionamento validado**, **funcionamento ainda não verificado**, **permissão insuficiente** e **falha de execução**. Encontrar o executável é evidência de disponibilidade. A capacidade depende de uma verificação pertinente.
+
+A proposta separa responsabilidades. A identificação do ambiente reúne os dados locais. O gerenciamento de dependências mapeia e verifica pré-requisitos e prepara instalações consentidas. O executor controla processos e captura seus resultados. O núcleo interpreta evidências, e as interfaces de linha de comando (CLI), visual de terminal (TUI) e gráfica (GUI) apresentam o resultado e coletam consentimento. Uma área de dependências poderá apresentar as ferramentas e a transação prevista conforme as [diretrizes de instalação](../ROADMAP.md#gerenciamento-de-ambiente-e-dependências). O instalador atual permanece na CLI.
+
 ## Diagnóstico guiado
 
 Fluxos guiados devem ser construídos sobre os mesmos diagnósticos individuais. Eles podem coordenar múltiplos testes e apresentar próximos passos, mas não devem esconder resultados importantes nem criar uma segunda implementação das mesmas verificações.
@@ -245,6 +253,8 @@ Quando houver exportação compartilhável, deve ser possível sanitizar dados q
 ## Evolução visual da CLI
 
 Decisão de direção registrada em 15/09/2026: adotar como referência visual o protótipo de terminal apresentado pelo mantenedor, com evolução incremental. Esta seção descreve trabalho planejado. A apresentação atual utiliza um menu numerado.
+
+O mesmo fluxo deve permitir que uma pessoa iniciante entenda a verificação, uma equipe de suporte reúna evidências e um especialista consulte detalhes. A apresentação deve começar pelo propósito e pelo resultado e explicar o significado e os próximos passos sustentados pelas evidências. A saída técnica e os conceitos, como RTT (tempo de ida e volta) e mdev (dispersão em relação à média), devem continuar acessíveis. A interface deve indicar quando um resultado é inconclusivo.
 
 A referência organiza a tela em cabeçalho com nome e versão, menu numerado com destaque, parâmetros do teste, saída técnica, resumo e rodapé de atalhos. É uma orientação de hierarquia e legibilidade; não exige reproduzir exatamente a arte, as dimensões, os textos ou os recursos ilustrados no protótipo.
 

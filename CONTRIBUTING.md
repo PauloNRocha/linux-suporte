@@ -79,6 +79,8 @@ Os testes do executor usam processos locais controlados, supervisão externa com
 
 A CLI é uma interface de primeira classe. Alterações futuras em outras interfaces devem reutilizar o mesmo núcleo de diagnóstico e não reduzir a capacidade de uso em terminal, SSH ou ambiente headless.
 
+Ao propor mudanças de apresentação, considere quem está começando, quem atende chamados e quem precisa investigar detalhes técnicos. Explique os termos especializados e confira se as mensagens distinguem o que foi observado do que ainda precisa ser verificado. Use dados sintéticos ou de laboratório autorizado nos exemplos e fixtures. [Direção do projeto](ROADMAP.md#visão-do-produto)
+
 ## Documentação
 
 Atualize a documentação quando a mudança alterar:

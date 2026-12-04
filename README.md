@@ -1,6 +1,8 @@
 # Suporte Linux
 
-O Suporte Linux é uma ferramenta de diagnóstico para usar no terminal. Ajuda a investigar se um destino responde, por onde passa o tráfego e como estão configurados a rede e o sistema. É útil para quem está aprendendo a usar Linux e para equipes de suporte que precisam repetir testes e consultar a saída técnica.
+O Suporte Linux é uma ferramenta de diagnóstico para usar no terminal. Ajuda a investigar se um destino responde, por onde passa o tráfego e como estão configurados a rede e o sistema.
+
+Na mesma ferramenta, quem está começando pode executar verificações e entender os resultados, equipes de suporte podem repetir testes e reunir evidências para chamados, e especialistas podem consultar a saída técnica para aprofundar a investigação. A interface deve evoluir para explicar o que está sendo testado, por que importa, qual foi o resultado, o que ele significa e quais próximos passos as evidências sustentam.
 
 A versão estável é a **v0.5.0**. A ferramenta funciona localmente, sem telemetria e sem depender de serviços remotos ou de inteligência artificial para interpretar os resultados. Os testes de rede solicitados enviam tráfego ao destino ou pela rota. Quando você informa um nome, os comandos do sistema podem consultar o serviço de resolução configurado. [Notas da versão](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0)
 
@@ -15,6 +17,8 @@ cd linux-suporte
 bash suporte.sh
 ```
 
+O clone usa a branch padrão `main`, que pode conter melhorias ainda fora de uma versão publicada. Para usar uma versão estável, baixe seu código-fonte na [página de releases](https://github.com/PauloNRocha/linux-suporte/releases).
+
 Para experimentar o Ping sem enviar pacotes para fora da máquina, escolha `1`, digite `127.0.0.1` e pressione Enter. Esse endereço aponta para a própria máquina (loopback). A ferramenta escolhe IPv4 automaticamente. Se o resultado disser **Destino respondeu**, você confirmou a resposta ao teste local. Para voltar ao menu, pressione Enter. Use `0` ou `q` para sair.
 
 Se a ferramenta oferecer a instalação de uma dependência, confira o nome do pacote. Pressione Enter para recusar ou digite `s` para autorizar. [Requisitos e comportamento da instalação](#requisitos)
@@ -26,7 +30,7 @@ Se a ferramenta oferecer a instalação de uma dependência, confira o nome do p
 | `1` · Ping | Se o destino respondeu às mensagens de teste (ICMP) e quanto tempo a resposta levou. São até quatro tentativas por família de IP. |
 | `2` · Traceroute | Quais etapas do caminho (saltos) responderam enquanto o comando investigava a rota. |
 | `3` · Informações do Sistema | Qual processador está em uso e quanto de memória e espaço em disco o sistema informa. |
-| `4` · Informações de Rede | Quais endereços, rotas padrão (gateways) e servidores de nomes (DNS) estão configurados. A lista mostra a configuração encontrada. |
+| `4` · Informações de Rede | Quais endereços, saídas para outras redes (gateways) e servidores do serviço de resolução de nomes (DNS) estão configurados. |
 
 IPv4 e IPv6 são duas famílias de endereços de rede. Ao informar um endereço IP literal, a ferramenta seleciona sua família. Para nomes como `example.test`, escolha IPv4, IPv6 ou Ambos. Enter usa Ambos.
 
@@ -79,7 +83,9 @@ No Traceroute, **execução concluída** indica que o comando terminou. A chegad
 | `ip` | `iproute2` | `iproute` | `iproute2` |
 | `traceroute` | `traceroute` | `traceroute` | `traceroute` |
 
-A ferramenta prioriza `apt-get`, depois `apt`, `dnf`, `yum` e `pacman`. A confirmação aceita somente `s` ou `sim`, sem distinção de maiúsculas. Fora de root, usa `sudo` para a instalação autorizada. Ela não atualiza índices, não remove pacotes e não executa `pacman -Sy`. Se o comando continuar indisponível, a ferramenta avisa. Instale o próprio Python pelo gerenciador da distribuição, conforme a política de administração da máquina.
+Quando falta um comando necessário ao teste, o Suporte Linux procura `apt-get`, `apt`, `dnf`, `yum` ou `pacman`, nessa ordem. Se identificar o pacote, pede confirmação antes de instalar, inclusive ao rodar como root. A confirmação aceita `s` ou `sim`, sem distinção de maiúsculas. Fora de root, a instalação autorizada requer `sudo`. O aplicativo usa `install -y` com APT, DNF e YUM, ou `-S --noconfirm` com Pacman. Se a instalação informar sucesso, o aplicativo verifica novamente a disponibilidade do comando e avisa se ele ainda estiver ausente.
+
+O Suporte Linux solicita a instalação do pacote identificado. Ele não pede diretamente a atualização dos índices, a remoção de pacotes ou uma atualização geral do sistema. O gerenciador pode realizar operações adicionais conforme as dependências, configurações e políticas do ambiente. Instale o próprio Python pelo gerenciador da distribuição, conforme a política de administração da máquina.
 
 ### Compatibilidade validada
 
@@ -89,16 +95,16 @@ A ferramenta prioriza `apt-get`, depois `apt`, `dnf`, `yum` e `pacman`. A confir
 
 ## Instalação
 
-Siga o [início rápido](#início-rápido) para clonar e executar. Você também pode baixar o código-fonte da [página de releases](https://github.com/PauloNRocha/linux-suporte/releases), extrair o arquivo e executar `bash suporte.sh` na pasta extraída. O projeto roda a partir dessa pasta.
+Siga o [início rápido](#início-rápido) para clonar e executar. Se baixou o código-fonte de uma release, extraia o arquivo e execute `bash suporte.sh` na pasta extraída.
 
 ### Atualização e remoção
 
-Em um clone, confira suas alterações antes de trocar de versão. Depois de guardar edições locais, atualize as referências e escolha a tag indicada na página de releases. O exemplo seleciona a versão estável atual.
+Em um clone, confira e guarde suas edições antes de trocar de versão. Substitua `TAG_DA_RELEASE` pela tag da versão estável escolhida na [página de releases](https://github.com/PauloNRocha/linux-suporte/releases).
 
 ```bash
 git status --short
 git fetch --tags origin
-git switch --detach v0.5.0
+git switch --detach TAG_DA_RELEASE
 bash suporte.sh
 ```
 
