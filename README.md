@@ -4,14 +4,13 @@ O Suporte Linux é uma ferramenta de diagnóstico para usar no terminal. Ajuda a
 
 Na mesma ferramenta, quem está começando pode executar verificações e entender os resultados, equipes de suporte podem repetir testes e reunir evidências para chamados, e especialistas podem consultar a saída técnica para aprofundar a investigação. A interface deve evoluir para explicar o que está sendo testado, por que importa, qual foi o resultado, o que ele significa e quais próximos passos as evidências sustentam.
 
-A versão estável é a **v0.5.0**. A ferramenta funciona localmente, sem telemetria e sem depender de serviços remotos ou de inteligência artificial para interpretar os resultados. Os testes de rede solicitados enviam tráfego ao destino ou pela rota. Quando você informa um nome, os comandos do sistema podem consultar o serviço de resolução configurado. [Notas da versão](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0)
+A versão estável é a **v0.5.0**. Este ramo prepara a v0.6.0. A ferramenta funciona localmente, sem telemetria e sem depender de serviços remotos ou de inteligência artificial para interpretar os resultados. Os testes de rede solicitados enviam tráfego ao destino ou pela rota. Quando você informa um nome, os comandos do sistema podem consultar o serviço de resolução configurado. [Notas da versão estável](https://github.com/PauloNRocha/linux-suporte/releases/tag/v0.5.0)
 
 ## Início rápido
 
-Você precisa de Linux, Git para clonar o projeto e Python 3.9 ou superior. Abra um terminal e confira a versão do Python. Execute como usuário comum.
+Você precisa de Linux e Git para clonar o projeto. Abra um terminal e execute como usuário comum. O launcher verifica o Python automaticamente.
 
 ```bash
-python3 --version
 git clone https://github.com/PauloNRocha/linux-suporte.git
 cd linux-suporte
 bash suporte.sh
@@ -21,7 +20,31 @@ O clone usa a branch padrão `main`, que pode conter melhorias ainda fora de uma
 
 Para experimentar o Ping sem enviar pacotes para fora da máquina, escolha `1`, digite `127.0.0.1` e pressione Enter. Esse endereço aponta para a própria máquina (loopback). A ferramenta escolhe IPv4 automaticamente. Se o resultado disser **Destino respondeu**, você confirmou a resposta ao teste local. Para voltar ao menu, pressione Enter. Use `0` ou `q` para sair.
 
-Se a ferramenta oferecer a instalação de uma dependência, confira o nome do pacote. Pressione Enter para recusar ou digite `s` para autorizar. [Requisitos e comportamento da instalação](#requisitos)
+Se faltar o Python, consulte as opções que o launcher apresenta. [Preparar o Python](#preparar-o-python)
+
+## Preparar o Python
+
+O launcher precisa de **Python 3.9 ou superior da série 3**. Verifica primeiro `python3` e procura alternativas de `python3.15` a `python3.9` nos caminhos de comandos do ambiente. Se encontrar uma versão compatível que consegue executar, abre o programa diretamente. Uma versão incompatível ou um interpretador com falha gera orientações manuais, sem tentar substituí-lo.
+
+Se o Python estiver ausente, o menu de instalação só é oferecido quando há entrada e saída de terminal, uma distribuição reconhecida na tabela e o gerenciador correspondente. Confira o pacote e o comando mostrado. Enter recusa e `s` ou `sim` autoriza, inclusive ao executar como root. Como usuário comum, o launcher usa `sudo` apenas para consultar a autorização e executar a instalação. Se o `sudo` estiver indisponível ou recusar a operação, peça ajuda ao administrador. O gerenciador conserva suas próprias perguntas e pode instalar dependências. Depois da instalação, o launcher verifica o interpretador novamente.
+
+| Sistema | Gerenciador | Pacote e modo |
+| --- | --- | --- |
+| Debian 11–13 e Ubuntu 22.04, 24.04 e 26.04 | `apt-get` ou `apt` | `python3`, instalação assistida |
+| Fedora 43–45 e RHEL 9–10 | `dnf` ou `yum` | `python3`, instalação assistida |
+| Arch Linux | `pacman` | `python`, orientação manual para evitar atualizações parciais |
+| Outros sistemas, versões ou comandos de pacote indisponíveis | Conforme a distribuição | Orientação manual |
+
+A tabela indica cenários contemplados pela política e pelos testes simulados, com base nos pacotes padrão das distribuições. Repositórios locais ou alterados podem oferecer outra versão. Quando precisar instalar manualmente, use os repositórios da sua distribuição e obtenha um Python compatível que receba correções de segurança. No Arch, siga o procedimento usual de manutenção do sistema antes de instalar o pacote `python`. Execute `bash suporte.sh` novamente depois de disponibilizar o interpretador. Se houver uma falha, confira a mensagem e o estado da transação com o administrador. O launcher não repete a instalação e não remove pacotes para desfazer a operação.
+
+A inicialização sem terminal informa como continuar manualmente. Ao iniciar o Python, o launcher repassa os argumentos e o código de saída da aplicação.
+
+| Código | Significado na inicialização |
+| --- | --- |
+| `127` | Nenhum Python localizado, inclusive ao sair do menu, recusar ou terminar a entrada antes da instalação. |
+| `126` | Python incompatível, verificação com falha ou arquivos necessários ausentes. |
+| `1` | Autorização administrativa não confirmada ou instalação não concluída pelo gerenciador. |
+| `130` | Interrupção por Ctrl+C ou SIGTERM no launcher, ou interrupção equivalente reportada durante a instalação. |
 
 ## Funcionalidades
 
@@ -83,15 +106,15 @@ No Traceroute, **execução concluída** indica que o comando terminou. A chegad
 | `ip` | `iproute2` | `iproute` | `iproute2` |
 | `traceroute` | `traceroute` | `traceroute` | `traceroute` |
 
-Quando falta um comando necessário ao teste, o Suporte Linux procura `apt-get`, `apt`, `dnf`, `yum` ou `pacman`, nessa ordem. Se identificar o pacote, pede confirmação antes de instalar, inclusive ao rodar como root. A confirmação aceita `s` ou `sim`, sem distinção de maiúsculas. Fora de root, a instalação autorizada requer `sudo`. O aplicativo usa `install -y` com APT, DNF e YUM, ou `-S --noconfirm` com Pacman. Se a instalação informar sucesso, o aplicativo verifica novamente a disponibilidade do comando e avisa se ele ainda estiver ausente.
+Para instalar **ferramentas de diagnóstico** durante o uso da aplicação, o Suporte Linux procura `apt-get`, `apt`, `dnf`, `yum` ou `pacman`, nessa ordem. Se identificar o pacote, pede confirmação antes de instalar, inclusive ao rodar como root. A confirmação aceita `s` ou `sim`, sem distinção de maiúsculas. Fora de root, a instalação autorizada requer `sudo`. O aplicativo usa `install -y` com APT, DNF e YUM, ou `-S --noconfirm` com Pacman. Se a instalação informar sucesso, o aplicativo verifica novamente a disponibilidade do comando e avisa se ele ainda estiver ausente.
 
-O Suporte Linux solicita a instalação do pacote identificado. Ele não pede diretamente a atualização dos índices, a remoção de pacotes ou uma atualização geral do sistema. O gerenciador pode realizar operações adicionais conforme as dependências, configurações e políticas do ambiente. Instale o próprio Python pelo gerenciador da distribuição, conforme a política de administração da máquina.
+O Suporte Linux solicita a instalação do pacote identificado. Ele não pede diretamente a atualização dos índices, a remoção de pacotes ou uma atualização geral do sistema. O gerenciador pode realizar operações adicionais conforme as dependências, configurações e políticas do ambiente.
 
 ### Compatibilidade validada
 
 - **Validação funcional local:** Ubuntu, Ping e Traceroute em loopback IPv4 e IPv6, informações do sistema e da rede, redirecionamento e pseudoterminal.
 - **Compatibilidade esperada:** Debian, Fedora/RHEL e Arch Linux, conforme disponibilidade dos comandos e pacotes. SSH real e as demais distribuições aguardam homologação funcional.
-- **CI:** Python 3.9, 3.11 e 3.14 em runners Ubuntu, com 132 testes Python por versão, 36 verificações Bash e ShellCheck. Os testes usam processos locais controlados e simulam a instalação de pacotes. [Escopo dos testes](docs/TESTES.md)
+- **CI:** Python 3.9, 3.11 e 3.14 em runners Ubuntu, com testes Python, 36 verificações Bash e ShellCheck. Os testes usam processos locais controlados e simulam a instalação de pacotes. [Escopo dos testes](docs/TESTES.md)
 
 ## Instalação
 

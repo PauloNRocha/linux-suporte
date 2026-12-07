@@ -61,6 +61,7 @@ jobs:
       - name: Validar sintaxe Bash
         run: |
           bash -n suporte.sh &&
+          bash -n python-bootstrap.sh &&
           bash -n legacy/suporte-v0.2.8.sh &&
           bash -n tests/test_suporte.sh
 
@@ -73,4 +74,4 @@ jobs:
           sudo apt-get install -y shellcheck
 
       - name: Executar ShellCheck
-        run: shellcheck -x suporte.sh
+        run: shellcheck -x suporte.sh python-bootstrap.sh

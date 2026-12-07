@@ -1,4 +1,4 @@
-# Checklist de Testes - Suporte Linux v0.5.0
+# Checklist de Testes — Suporte Linux v0.6.0 candidata
 
 Migração de linguagem baseada na tag `v0.2.8` (commit `ec22d4ec28ee99fe13a68763d648b0733b9785a2`). O Bash de referência está integralmente preservado em `legacy/suporte-v0.2.8.sh`. Esta matriz registra paridade automatizada; não certifica funcionamento em distribuições ou redes não testadas.
 
@@ -11,6 +11,7 @@ python3 -m unittest discover -s tests -v
 bash tests/test_suporte.sh
 python3 -m py_compile executor.py diagnostics.py ping_metrics.py suporte.py tests/*.py
 bash -n suporte.sh &&
+bash -n python-bootstrap.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&
 bash -n tests/test_suporte.sh
 ```
@@ -18,7 +19,7 @@ bash -n tests/test_suporte.sh
 Se ShellCheck estiver instalado, faça também:
 
 ```bash
-shellcheck -x suporte.sh
+shellcheck -x suporte.sh python-bootstrap.sh
 git diff --check
 ```
 
@@ -32,9 +33,15 @@ Resultado local da base v0.3.0 em 09/09/2026: **49 testes Python passaram**, com
 
 Validação automatizada da v0.3.1 em 15/09/2026: **57 testes Python passaram** no CI com Python 3.11 e Python 3.14. A regressão Bash e o ShellCheck também passaram. Esse resultado cobre o núcleo estruturado de Ping e os casos adicionais de classificação/preservação de erros introduzidos após a v0.3.0.
 
-A regressão Bash mantém 36 verificações. Na v0.3.3, a verificação de `source` passou a falhar se qualquer comparação de opção ou trap falhar. Ao usar `source suporte.sh`, ela exercita o Bash preservado; não deve ser usada sozinha para afirmar paridade Python. A suíte Python verifica a versão `0.5.0`, os comportamentos abaixo e compara diretamente casos com a referência Bash.
+A regressão Bash mantém 36 verificações. Na v0.3.3, a verificação de `source` passou a falhar se qualquer comparação de opção ou trap falhar. Ao usar `source suporte.sh`, ela exercita o Bash preservado. A suíte Python verifica a versão candidata `0.6.0` e compara diretamente casos com a referência Bash.
 
 Instalações, ping, traceroute, tracepath e comandos de coleta são simulados. Os testes de integração executam apenas processos locais de Python/Bash, usando arquivos temporários, sinais e pseudoterminal. Os testes unitários bloqueiam chamadas externas não mockadas para evitar instalações ou diagnósticos reais por acidente.
+
+### Inicialização e instalação assistida do Python
+
+Execute `python3 -m unittest discover -s tests -p 'test_python_bootstrap.py' -v` para testar o auxiliar Bash com interpretadores e gerenciadores simulados. Os testes conferem descoberta, falhas, fallback, privilégio efetivo simulado, seleção por distribuição e versão, argumentos exatos, apt/apt-get e dnf/yum, recusa e pós-instalação. Arch e ambientes não reconhecidos recebem instruções manuais. O pseudoterminal controlador verifica EOF e Ctrl+C, além de uma sessão com entrada redirecionada. A suíte também verifica o repasse integral de argumentos, `exec` pelo PID, arquivos ausentes e o caminho de `source`, complementando os testes existentes de links simbólicos.
+
+Os cenários de instalação são simulações. Um teste real de inicialização com Python presente no ambiente não homologa a instalação de pacotes em outra distribuição. Validações reais de instalação exigem ambiente descartável e registro das alterações.
 
 ### Executor de comandos
 
@@ -118,6 +125,8 @@ A matriz cobre 3.9, 3.11 e 3.14. A homologação dos binários de diagnóstico c
 No CI, o job de Python 3.9 usa `ubuntu-24.04`, que tem um artefato compatível no `setup-python`. Os jobs de 3.11 e 3.14 usam `ubuntu-latest`. [Manifesto de versões do GitHub Actions](https://github.com/actions/python-versions/blob/main/versions-manifest.json).
 
 ### Matriz de paridade: v0.2.8 Bash versus v0.5.0 Python
+
+Esta matriz registra a paridade da versão publicada. Os testes do inicializador da candidata estão na seção [Inicialização e instalação assistida do Python](#inicialização-e-instalação-assistida-do-python).
 
 Os nomes abaixo correspondem a métodos em `tests/test_suporte.py`; os testes específicos do núcleo de diagnóstico ficam em `tests/test_diagnostics.py`; o teste de `source` está em `tests/test_suporte.sh`. “Passou” significa verificação automatizada.
 

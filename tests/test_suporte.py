@@ -76,7 +76,7 @@ class QuietTest(unittest.TestCase):
 
 class ParserTests(QuietTest):
     def test_version(self):
-        self.assertEqual(s.VERSION, "0.5.0")
+        self.assertEqual(s.VERSION, "0.6.0")
 
     def test_host(self):
         for value, expected in HOSTS.items():
@@ -731,20 +731,14 @@ class BashParityTests(unittest.TestCase):
             self.assertEqual(result.returncode, 130, result.stderr)
             self.assertIn("Interrompido", result.stdout)
 
-    def test_launcher_missing_python(self):
-        with tempfile.TemporaryDirectory() as temp:
-            result = subprocess.run(["/bin/bash", str(ROOT / "suporte.sh")], env={"PATH": temp}, capture_output=True, text=True, timeout=5)
-            self.assertEqual(result.returncode, 127)
-            self.assertIn("Python 3 não encontrado", result.stderr)
-
     def test_launcher_from_other_directory_with_spaces(self):
         import shutil
         with tempfile.TemporaryDirectory(prefix="suporte teste ") as temp:
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py"):
+            for name in ("suporte.sh", "python-bootstrap.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py"):
                 shutil.copyfile(ROOT / name, Path(temp) / name)
             result = subprocess.run(["bash", str(Path(temp) / "suporte.sh")], input="q\n", capture_output=True, text=True, cwd="/tmp", start_new_session=True, timeout=5)
             self.assertEqual(result.returncode, 0)
-            self.assertIn("v0.5.0", result.stdout)
+            self.assertIn("v0.6.0", result.stdout)
             self.assertIn("Saindo...", result.stdout)
 
     def test_launcher_symlinks(self):
@@ -755,7 +749,7 @@ class BashParityTests(unittest.TestCase):
             repo = base / "repo com espaços"
             repo.mkdir()
             (repo / "legacy").mkdir()
-            for name in ("suporte.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py", "legacy/suporte-v0.2.8.sh"):
+            for name in ("suporte.sh", "python-bootstrap.sh", "suporte.py", "diagnostics.py", "executor.py", "ping_metrics.py", "legacy/suporte-v0.2.8.sh"):
                 shutil.copyfile(ROOT / name, repo / name)
             absolute = base / "absoluto"
             absolute.symlink_to(repo / "suporte.sh")
@@ -771,7 +765,7 @@ class BashParityTests(unittest.TestCase):
                                             capture_output=True, text=True, cwd="/tmp",
                                             start_new_session=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("v0.5.0", result.stdout)
+                    self.assertIn("v0.6.0", result.stdout)
                     # Testa resolução pelo PATH e opções/traps do chamador.
                     code = r'''set -euo pipefail
                         trap ':' INT TERM

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # SUPORTE LINUX - Launcher da aplicação Python
 # Autor: Paulo Rocha | Desenvolvimento: ChatGPT (OpenAI) / Codex | Licença: MIT
 
@@ -13,11 +13,18 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
-  printf '[X] Python 3 não encontrado. Instale python3 pelo gerenciador da sua distribuição.\n' >&2
-  exit 127
+if ! suporte_path=$(PATH=/usr/bin:/bin command readlink -e -- "${BASH_SOURCE[0]}"); then
+  printf '[X] Não foi possível localizar os arquivos do Suporte Linux.\n' >&2
+  exit 126
 fi
-exec python3 "$(
-  suporte_path=$(readlink -e -- "${BASH_SOURCE[0]}") &&
-    printf '%s/suporte.py' "${suporte_path%/*}"
-)" "$@"
+suporte_dir=${suporte_path%/*}
+for arquivo in python-bootstrap.sh suporte.py diagnostics.py executor.py ping_metrics.py; do
+  if [[ ! -f "$suporte_dir/$arquivo" || ! -r "$suporte_dir/$arquivo" ]]; then
+    printf '[X] Arquivo necessário indisponível: %s. Obtenha uma cópia completa do projeto.\n' "$arquivo" >&2
+    exit 126
+  fi
+done
+
+# shellcheck source=python-bootstrap.sh
+source "$suporte_dir/python-bootstrap.sh" || exit 126
+bootstrap_launch "$EUID" "$suporte_dir/suporte.py" "$@"
