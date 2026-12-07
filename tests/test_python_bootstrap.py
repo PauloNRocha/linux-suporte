@@ -226,6 +226,20 @@ class BootstrapTests(unittest.TestCase):
                 self.assertIn("falha ao executar a verificação", result.stderr)
                 self.assertFalse(self.arguments.exists())
 
+    def test_timed_out_python_probe_does_not_offer_installation(self):
+        self.python()
+        self.manager()
+        self.sudo()
+        self.executable("timeout", LOG_CALL + 'exit 124\n')
+        code, output = self.terminal()
+        self.assertEqual(code, 126, output)
+        self.assertIn("falha ao executar a verificação", output)
+        self.assertNotIn("Escolha uma", output)
+        (probe,) = self.transactions()
+        self.assertEqual(probe[:8], (str(self.bin / "timeout"), "--foreground", "--kill-after=1s", "5s",
+                                    str(self.bin / "python3"), "-E", "-s", "-S"))
+        self.assertFalse(self.arguments.exists())
+
     def test_authorized_installation_as_root(self):
         self.manager(version="3.12.3")
         self.sudo()
