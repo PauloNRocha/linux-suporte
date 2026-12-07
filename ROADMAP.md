@@ -51,6 +51,7 @@ As etapas organizam a evolução. Sua ordem e seu escopo podem mudar com descobe
 | 02 | Executor robusto | Prazos, cancelamento, captura e supervisão de processos |
 | 03 | Evidências estruturadas | Resultados reutilizáveis e limites de interpretação explícitos |
 | AP | Preparação e abertura pública | Privacidade, titularidade, documentação, segurança e governança |
+| 03.4 | Inicialização com verificação de Python | Validar o interpretador, orientar o usuário e oferecer instalação consentida quando a distribuição estiver contemplada |
 | 04 | Modernização visual e didática | Reutilizar evidências e preservar a operação em IPv4/IPv6, SSH e ambientes sem interface gráfica |
 | 05 | Gerenciamento de ambiente e dependências | Inspeção local, capacidades verificáveis e instalação mediante consentimento |
 | 06 | Expansão dos diagnósticos | Ferramentas disponíveis, evidências testáveis e escopo explícito |

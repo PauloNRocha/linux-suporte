@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis deste projeto serão documentadas aqui.
 
+## v0.6.0 — candidata
+
+- O launcher valida a execução e a versão do Python por `sys.version_info`, identifica ausência, incompatibilidade e falha e usa uma alternativa compatível já disponível.
+- Com Python ausente em distribuições contempladas, o inicializador oferece instalação de `python3` em terminal mediante consentimento e nova verificação. No Arch e em ambientes sem identificação confiável ou sem terminal, apresenta orientação manual.
+- Testes isolados de Bash com executáveis simulados verificam o consentimento, os argumentos do gerenciador e do `sudo`, falhas, sinais, compatibilidade por links e preservação de `source suporte.sh`. O incremento MINOR registra o novo comportamento de inicialização.
+
 ## v0.5.0 - 2026-12-03
 
 - Evidências de Ping com contagens, perda e RTT em tipos numéricos e indicação explícita para valores parciais, indisponíveis e inválidos.

@@ -39,7 +39,15 @@ A CLI valida o destino extraído antes da seleção do protocolo. Para IPv4, exi
 
 ### `suporte.sh`
 
-Launcher Bash responsável por localizar a implementação Python e iniciá-la. Quando carregado com `source`, preserva a compatibilidade com a biblioteca Bash v0.2.8.
+Launcher Bash que resolve o caminho real, inclusive por links simbólicos, e verifica a presença dos arquivos da aplicação antes de carregar `python-bootstrap.sh`. Quando carregado com `source`, resolve e carrega somente a biblioteca Bash v0.2.8, preservando opções, traps e diretório do chamador.
+
+### `python-bootstrap.sh`
+
+Implementa a inicialização antes de depender do Python. Verifica `python3` e nomes versionados conhecidos com uma consulta a `sys.version_info`, com opções para ignorar configurações de inicialização do Python durante a consulta. Quando o Coreutils disponibiliza `timeout`, o limite da verificação é de cinco segundos, com mais um segundo para encerrar o processo. O launcher usa `exec` para repassar os argumentos ao interpretador validado e manter o comportamento de sinais da aplicação.
+
+Em caso de falha, o auxiliar lê somente `ID` e `VERSION_ID`, priorizando `/etc/os-release`. Usa `/usr/lib/os-release` quando o primeiro estiver ausente. Os valores são lidos como dados. A instalação assistida exige Python ausente, distribuição e versão contempladas, gerenciador em diretório do sistema, entrada e saída em terminal e consentimento explícito. Gerenciadores, `sudo` e a consulta ao interpretador quando executada como root usam executáveis de diretórios do sistema. O checkout e o ambiente de uma sessão privilegiada devem ser confiáveis.
+
+O auxiliar constrói a chamada por array. Fora de root, usa `sudo -l` para validar a autorização para o comando exato antes de executar o gerenciador. O Python é iniciado com a identidade original do launcher. O APT aborta se a transação propuser remoção. DNF e YUM são chamados com o processamento de obsoletos desabilitado. A configuração da máquina e dos repositórios continua sob controle do administrador. A saída original informa falhas ou recusas que o gerenciador reporte com o mesmo código. Depois do retorno bem-sucedido, o launcher verifica o interpretador outra vez. [Comportamento e códigos de saída](../README.md#preparar-o-python)
 
 ### `legacy/`
 

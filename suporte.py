@@ -24,7 +24,7 @@ import diagnostics as diag
 import executor as ex
 import ping_metrics as pm
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 COMMAND_TIMEOUTS = {
     "clear": 3,

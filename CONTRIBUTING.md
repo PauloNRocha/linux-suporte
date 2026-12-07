@@ -50,6 +50,7 @@ Na raiz do repositório:
 python3 -m py_compile executor.py diagnostics.py ping_metrics.py suporte.py tests/*.py
 python3 -m unittest discover -s tests -v
 bash -n suporte.sh &&
+bash -n python-bootstrap.sh &&
 bash -n legacy/suporte-v0.2.8.sh &&
 bash -n tests/test_suporte.sh
 bash tests/test_suporte.sh
@@ -58,7 +59,7 @@ bash tests/test_suporte.sh
 Se o ShellCheck estiver disponível:
 
 ```bash
-shellcheck -x suporte.sh
+shellcheck -x suporte.sh python-bootstrap.sh
 ```
 
 O GitHub Actions executa automaticamente as principais validações em Pull Requests para `main` e em pushes na `main`.
